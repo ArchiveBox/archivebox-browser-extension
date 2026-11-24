@@ -1,0 +1,23 @@
+.github/workflows/ci.yml
+  s_02e748cb09fbd4::t_62d0d352cdcbc9 21-23,29-40
+.github/workflows/screenshots.yml
+  s_02e748cb09fbd4::t_9ca65039be9964 48-51,53-64
+tests/helpers/extension.ts
+  s_02e748cb09fbd4::t_df292c6ce93272 30-31
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7d6a2f1ecdfb7602614ba18fd64e6a9ee17a109",
+  "prompts": {},
+  "sessions": {
+    "s_02e748cb09fbd4": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a20f15-3455-7a71-9954-84b4e51eec05",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
