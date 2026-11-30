@@ -76,6 +76,7 @@ test('capture retention inherits the snapshot limit and persists shorter per-typ
       await expect(select.locator('option')).toHaveText(['Same as metadata', '1 minute', '1 day', '30 days']);
     }
     await snapshot.selectOption('never');
+    await expect(mhtml.locator('option').last()).toHaveText('Keep forever');
     await mhtml.selectOption('60000');
     await viewport.selectOption('86400000');
     await fullPage.selectOption('7776000000');
@@ -145,7 +146,7 @@ test('local retention defaults to 30 days and persists every choice', async ({},
     await expect(page.getByLabel('Save MHTML snapshots locally', { exact: true })).toBeChecked();
     const retention = page.getByLabel('Snapshot metadata retention');
     await expect(retention).toHaveValue('2592000000');
-    await expect(retention.locator('option')).toHaveText(['1 minute', '1 day', '30 days', '90 days', 'never']);
+    await expect(retention.locator('option')).toHaveText(['1 minute', '1 day', '30 days', '90 days', 'Keep forever']);
     for (const value of ['60000', '86400000', '7776000000', 'never', '2592000000']) {
       await retention.selectOption(value);
       await expect.poll(() => page.evaluate(async () => {
