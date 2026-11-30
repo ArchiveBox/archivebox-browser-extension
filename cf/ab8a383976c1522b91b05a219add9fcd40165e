@@ -1,0 +1,21 @@
+src/lib/archivebox.ts
+  s_a39450346c4da2::t_4725427202020e 227,273
+tests/save-timeout.test.ts
+  s_a39450346c4da2::t_f51f356eb6f534 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cfab8a383976c1522b91b05a219add9fcd40165e",
+  "prompts": {},
+  "sessions": {
+    "s_a39450346c4da2": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a22b49-4e89-7803-99b7-aad86f0c4e90",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
