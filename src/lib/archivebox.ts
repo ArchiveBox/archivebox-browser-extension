@@ -224,7 +224,7 @@ export async function addToArchiveBox(
     }
 
     if (supportsApi && token) {
-      const response = await fetch(`${archiveboxServerUrl}/api/v1/cli/add`, {
+      const response = await fetchWithTimeout(`${archiveboxServerUrl}/api/v1/cli/add`, {
         headers: apiHeaders(token),
         method: 'POST',
         redirect: 'error',
@@ -270,7 +270,7 @@ export async function addToArchiveBox(
     body.append('depth', String(depth));
     if (supportsApi && server.persona) body.append('persona', server.persona);
 
-    const response = await fetch(`${archiveboxServerUrl}/add/`, {
+    const response = await fetchWithTimeout(`${archiveboxServerUrl}/add/`, {
       method: 'POST',
       credentials: 'include',
       mode: 'cors',
