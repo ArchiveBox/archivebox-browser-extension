@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Typecheck and package (${{ matrix.browser }})
+    name: Typecheck and package (${{ matrix.browser }}${{ matrix.shard && format(', {0}/2', matrix.shard) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -24,7 +24,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        browser: [chrome, edge, firefox, safari]
+        include:
+          - browser: chrome
+            shard: 1
+          - browser: chrome
+            shard: 2
+          - browser: edge
+          - browser: firefox
+          - browser: safari
     steps:
       - name: Set up Squid
         if: >-
@@ -56,4 +63,4 @@ jobs:
         if: matrix.browser == 'chrome'
       - name: Test real extension and ArchiveBox API flows
         if: matrix.browser == 'chrome'
-        run: pnpm exec playwright test --reporter=line
+        run: pnpm exec playwright test --reporter=line --shard=${{ matrix.shard }}/2
