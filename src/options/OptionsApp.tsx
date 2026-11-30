@@ -2424,7 +2424,7 @@ function OptionsMain() {
                   : { upload_metadata_to_server: false, upload_viewport_screenshots_to_server: false, upload_screenshots_to_server: false, upload_mhtml_to_server: false, upload_singlefile_to_server: false } })} /></label>
                 <label className="capture-retention"><span>{t('Keep locally')}</span><select aria-label={t('Snapshot metadata retention')} disabled={!config.save_snapshots_locally} value={config.save_snapshots_locally ? config.local_retention_ms : 'uploaded'} onChange={event => saveConfig({ local_retention_ms: event.currentTarget.value === 'never' ? 'never' : Number(event.currentTarget.value) as ConfigState['local_retention_ms'] })}>
                   {!config.save_snapshots_locally && <option value="uploaded">{t('Until uploaded')}</option>}
-                  <option value="60000">{t('1 minute')}</option><option value="86400000">{t('1 day')}</option><option value="2592000000">{t('30 days')}</option><option value="7776000000">{t('90 days')}</option><option value="never">{t('never')}</option>
+                  <option value="60000">{t('1 minute')}</option><option value="86400000">{t('1 day')}</option><option value="2592000000">{t('30 days')}</option><option value="7776000000">{t('90 days')}</option><option value="never">{t('Keep forever')}</option>
                 </select></label>
               </div>
               {([
@@ -2444,7 +2444,7 @@ function OptionsMain() {
                     void saveConfig({ capture_retention_ms: { [output.kind]: value === 'snapshot' ? null : value === 'never' ? 'never' : Number(value) as ConfigState['local_retention_ms'] } });
                   }}>
                     <option value="snapshot">{t('Same as metadata')}</option>
-                    {retentionDurations.filter(value => config.local_retention_ms === 'never' || (value !== 'never' && value <= config.local_retention_ms)).map(value => <option key={value} value={value}>{t(value === 'never' ? 'never' : value === 60000 ? '1 minute' : value === 86400000 ? '1 day' : value === 2592000000 ? '30 days' : '90 days')}</option>)}
+                    {retentionDurations.filter(value => config.local_retention_ms === 'never' || (value !== 'never' && value <= config.local_retention_ms)).map(value => <option key={value} value={value}>{t(value === 'never' ? 'Keep forever' : value === 60000 ? '1 minute' : value === 86400000 ? '1 day' : value === 2592000000 ? '30 days' : '90 days')}</option>)}
                   </select></label>
                 </div>;
               })}

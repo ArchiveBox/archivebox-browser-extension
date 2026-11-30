@@ -58,10 +58,17 @@ jobs:
           git fetch origin main --tags
           VERSION="$(node -p 'require("./package.json").version')"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          successful_push_ci() {
+            # GitHub's status-filtered list can omit completed tag-bump runs.
+            # Filter the returned exact-SHA run records instead.
+            CI_SHA="$1" gh api --paginate \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$1&event=push" \
+              --jq '.workflow_runs[] | select(.head_sha == env.CI_SHA and .event == "push" and .status == "completed" and .conclusion == "success") | .id'
+          }
           if test "$EVENT_NAME" = workflow_dispatch; then
             test "$(git rev-list -n 1 "v$VERSION")" = "$TESTED_SHA"
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$TESTED_SHA&status=success&event=push" \
-              --jq '.workflow_runs | any(.head_sha == env.TESTED_SHA and .conclusion == "success")' | grep -qx true
+            qualified="$(successful_push_ci "$TESTED_SHA")"
+            test -n "$qualified" || { echo 'No successful push CI run for the exact tagged commit.' >&2; exit 1; }
           fi
           if test "$(git rev-list -n 1 "v$VERSION" 2>/dev/null || true)" = "$TESTED_SHA"; then
             git merge-base --is-ancestor "$TESTED_SHA" origin/main
@@ -90,9 +97,7 @@ jobs:
           while IFS= read -r tag; do
             [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
             tag_sha="$(git rev-list -n 1 "$tag")"
-            qualified="$(TAG_SHA="$tag_sha" gh api --paginate \
-              "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$tag_sha&status=success&event=push" \
-              --jq '.workflow_runs[] | select(.head_sha == env.TAG_SHA and .conclusion == "success") | .id')"
+            qualified="$(successful_push_ci "$tag_sha")"
             if test -n "$qualified"; then
               LAST_TAG="$tag"
               break
