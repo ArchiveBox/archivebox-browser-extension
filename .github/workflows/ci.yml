@@ -37,10 +37,11 @@ jobs:
         if: >-
           matrix.browser == 'chrome' && github.repository == 'ArchiveBox/archivebox-browser-extension' && github.ref == 'refs/heads/main' &&
           (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@bd8f086f6af050791db1daa10689ac5dd2528ce2
+        uses: ArchiveBox/monorepo/.github/actions/setup-archivebox-proxy@2ec0ec275d4772bafd667269f344959da19fb183
         with:
           proxy: ${{ vars.ARCHIVEBOX_PROXY_TAILNET_URL }}
           ca: ${{ vars.ARCHIVEBOX_PROXY_CA }}
+          tailscale-tags: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_TAGS }}
           tailscale-client-id: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_CLIENT_ID }}
           tailscale-audience: ${{ vars.ARCHIVEBOX_PROXY_TAILSCALE_AUDIENCE }}
           browser: 'true'
