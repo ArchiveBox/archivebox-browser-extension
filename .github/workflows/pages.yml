@@ -51,7 +51,7 @@ jobs:
           version: 10.33.2
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
+          node-version: 26
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
       - name: Render current README and existing screenshot gallery
