@@ -33,11 +33,6 @@ jobs:
           - browser: firefox
           - browser: safari
     steps:
-      # Select Node before job commands; restore package caches after checkout.
-      - name: Set up Node.js 26
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020
-        with:
-          node-version: '26'
       - name: Set up archivebox-proxy
         if: >-
           matrix.browser == 'chrome' && github.repository == 'ArchiveBox/archivebox-browser-extension' && github.ref == 'refs/heads/main' &&

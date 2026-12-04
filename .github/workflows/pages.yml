@@ -32,11 +32,6 @@ jobs:
     outputs:
       revision: ${{ steps.source.outputs.revision }}
     steps:
-      # Select Node before job commands; restore package caches after checkout.
-      - name: Set up Node.js 26
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26'
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'pull_request' && github.ref || env.DEFAULT_BRANCH }}

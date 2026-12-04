@@ -175,11 +175,6 @@ jobs:
       version: ${{ needs.inspect.outputs.version }}
       release_sha: ${{ needs.inspect.outputs.release_sha }}
     steps:
-      # Select Node before job commands; restore package caches after checkout.
-      - name: Set up Node.js 26
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26'
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || inputs.tested_sha }}
@@ -251,11 +246,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Select Node before job commands; restore package caches after checkout.
-      - name: Set up Node.js 26
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26'
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.package.outputs.release_sha }}
@@ -309,11 +299,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Select Node before job commands; restore package caches after checkout.
-      - name: Set up Node.js 26
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26'
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.package.outputs.release_sha }}
@@ -366,11 +351,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Select Node before job commands; restore package caches after checkout.
-      - name: Set up Node.js 26
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26'
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.package.outputs.release_sha }}
