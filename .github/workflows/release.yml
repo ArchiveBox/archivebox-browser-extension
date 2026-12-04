@@ -39,10 +39,6 @@ jobs:
       prepare: ${{ steps.classify.outputs.prepare }}
       version: ${{ steps.classify.outputs.version }}
     steps:
-      - name: Set up Node.js 26
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
-        with:
-          node-version: '26'
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || inputs.tested_sha }}
@@ -121,10 +117,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Set up Node.js 26
-        uses: actions/setup-node@v4
-        with:
-          node-version: '26'
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.workflow_run.head_sha || inputs.tested_sha }}
@@ -192,10 +184,15 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v4
+      - name: Locate package cache
+        id: package-cache
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          node-version: 26
-          cache: pnpm
+          path: ${{ steps.package-cache.outputs.path }}
+          key: node-cache-${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - run: pnpm compile
       - name: Build all store packages from the versioned CI commit
@@ -253,10 +250,15 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v4
+      - name: Locate package cache
+        id: package-cache
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          node-version: 26
-          cache: pnpm
+          path: ${{ steps.package-cache.outputs.path }}
+          key: node-cache-${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
@@ -306,10 +308,15 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v4
+      - name: Locate package cache
+        id: package-cache
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          node-version: 26
-          cache: pnpm
+          path: ${{ steps.package-cache.outputs.path }}
+          key: node-cache-${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
@@ -358,10 +365,15 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.2
-      - uses: actions/setup-node@v4
+      - name: Locate package cache
+        id: package-cache
+        shell: bash
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+      - name: Cache pnpm downloads
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          node-version: 26
-          cache: pnpm
+          path: ${{ steps.package-cache.outputs.path }}
+          key: node-cache-${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
       - run: pnpm install --frozen-lockfile
       - uses: actions/download-artifact@v4
         with:
