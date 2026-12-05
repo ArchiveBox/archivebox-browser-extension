@@ -31,7 +31,8 @@ const canary = '/Applications/Google Chrome Canary.app/Contents/MacOS/Google Chr
 const executablePath = process.env.CHROME_BIN || (existsSync(chromium.executablePath()) ? chromium.executablePath() : canary);
 let browser;
 try {
-  browser = await chromium.launch({ executablePath, headless: true });
+  const args = JSON.parse(process.env.CHROME_ARGS_EXTRA || '[]');
+  browser = await chromium.launch({ executablePath, headless: true, args });
   const page = await browser.newPage();
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
@@ -45,7 +46,8 @@ try {
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     for (const route of ['', 'screenshots/']) {
-      await page.goto(`${origin}${prefix}${route}`);
+      // Local screenshots are verified below; third-party badges must not hold up navigation.
+      await page.goto(`${origin}${prefix}${route}`, { waitUntil: 'domcontentloaded' });
       await expect(page.locator('h1')).toHaveCount(1);
       await expect(page.locator('aside, .contents')).toHaveCount(0);
       const content = await page.locator('main').boundingBox();

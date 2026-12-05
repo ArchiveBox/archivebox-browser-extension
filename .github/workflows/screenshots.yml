@@ -12,6 +12,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'scripts/capture-screenshots.mjs'
+      - 'scripts/verify-site.mjs'
       - 'docs/site/restore-screenshots.py'
       - '.github/pages/artifacts.py'
       - 'tests/helpers/extension.ts'
