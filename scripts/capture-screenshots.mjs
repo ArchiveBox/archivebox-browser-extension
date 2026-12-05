@@ -165,16 +165,43 @@ try {
     ['chrome-web-store', 'Chrome Web Store', 'https://chromewebstore.google.com/detail/archivebox-exporter/habonpimjphpdnmcfkaockjnffodikoj?hl=en', /Add to Chrome/],
     ['firefox-add-ons', 'Firefox Add-ons', 'https://addons.mozilla.org/en-US/firefox/addon/archivebox-exporter/', /Download Firefox|Add to Firefox/],
   ];
+  let previousStores;
   for (const [key, title, url, action] of stores) {
     const store = await context.newPage();
-    await store.setViewportSize(sizes[0]);
-    const response = await store.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
-    if (!response?.ok()) throw new Error(`${title} returned HTTP ${response?.status()}`);
-    await expect(store).toHaveTitle(/ArchiveBox/i);
-    await expect(store.locator('body')).toContainText(action);
-    if (/captcha|access denied|verify you are human/i.test(await store.locator('body').innerText())) throw new Error(`${title} presented a bot challenge`);
-    await capture(store, key, title, null, url);
-    await store.close();
+    try {
+      await store.setViewportSize(sizes[0]);
+      const response = await store.goto(url, { waitUntil: 'networkidle', timeout: 60000 });
+      const challenge = /client challenge/i.test(await store.title()) ||
+        /captcha|access denied|verify you are human/i.test(await store.locator('body').innerText());
+      if (response?.ok() && !challenge) {
+        await expect(store).toHaveTitle(/ArchiveBox/i);
+        await expect(store.locator('body')).toContainText(action);
+        await capture(store, key, title, null, url);
+        screenshots.at(-1).capturedAt = new Date().toISOString();
+        continue;
+      }
+
+      // A store rejecting automation must not hold back the extension UI.
+      // Keep the last validated listing, not a screenshot of its error page.
+      const reason = challenge ? 'presented a bot challenge' : `returned HTTP ${response?.status()}`;
+      if (!previousStores) {
+        const previous = path.join(profile, 'previous-screenshots');
+        execFileSync('python3', [path.join(root, 'docs/site/restore-screenshots.py'), previous], { stdio: 'inherit' });
+        previousStores = { previous, manifest: JSON.parse(await readFile(path.join(previous, 'manifest.json'), 'utf8')) };
+      }
+      const { previous, manifest } = previousStores;
+      const listing = manifest.screenshots.find(item => item.id === key && item.url === url && item.source === null);
+      if (!listing || listing.images.length !== sizes.length || !sizes.every(size =>
+        listing.images.some(image => image.name === size.name && image.width === size.width &&
+          image.height === size.height && image.file === `${key}-${size.name}.png`))) {
+        throw new Error(`${title} ${reason} and has no complete previous capture`);
+      }
+      for (const {file} of listing.images) await cp(path.join(previous, file), path.join(staging, file));
+      screenshots.push({ ...listing, capturedAt: listing.capturedAt || manifest.generatedAt });
+      console.warn(`::warning::${title} ${reason}; retained its capture from ${screenshots.at(-1).capturedAt}`);
+    } finally {
+      await store.close();
+    }
   }
   const version = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version;
   const revision = process.env.GITHUB_SHA || execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();

@@ -12,6 +12,8 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'scripts/capture-screenshots.mjs'
+      - 'docs/site/restore-screenshots.py'
+      - '.github/pages/artifacts.py'
       - 'tests/helpers/extension.ts'
       - 'tests/helpers/archivebox.ts'
       - '.github/actions/setup-browser/**'
