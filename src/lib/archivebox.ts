@@ -838,6 +838,43 @@ export async function removeFreshOwnedCapture(server: ServerDestination, snapsho
   });
 }
 
+// Prefill the native Add form using the same settings as Domains > More options.
+// A separate tab leaves the page snapshot and its upload receipt alone.
+export function archiveBoxDomainCrawlUrl(serverUrl: string, pageUrl: string): string {
+  const page = new URL(pageUrl);
+  requireHttpServerUrl(page.href);
+  const root = new URL('/', page.origin);
+  const sitemap = new URL('/sitemap.xml', root);
+  sitemap.protocol = 'https:';
+
+  const target = new URL(serverBaseUrl(serverUrl) + '/add/');
+  // ArchiveBox's split-origin mode serves forms on admin.<base>, not api.<base>.
+  if (/^(api|web)\./i.test(target.hostname)) {
+    target.hostname = target.hostname.replace(/^(api|web)\./i, 'admin.');
+  }
+  const escape = (value: string) => [...value].map(char => '.+*?^$()[]{}|'.includes(char) || char.charCodeAt(0) === 92 ? String.fromCharCode(92) + char : char).join('');
+  const host = escape(root.hostname);
+  const port = root.port ? ':' + escape(root.port) : '(?::(?:80|443))?';
+  const authority = '^(?i:https?://' + host + port + ')(?:/|[?#]|$)';
+  target.search = new URLSearchParams({
+    url: [...new Set([root.href, sitemap.href])].join('\n'),
+    tag: 'site-clone',
+    depth: '3',
+    max_urls: '100',
+    crawl_max_concurrent_snapshots: '2',
+    crawl_timeout: '3600',
+    permissions: 'private',
+    schedule: '',
+    persona: '',
+    url_filters_same_domain_only: '1',
+    url_filters_subpaths_only: '0',
+    url_filters_only_new: '1',
+    url_filters_allowlist: authority + '\n^' + escape(sitemap.href) + '$',
+    url_filters_denylist: '',
+  }).toString();
+  return target.href;
+}
+
 // Separate from URL/capture submission; the server resolves authoritative context.
 export async function submitAgentTask(server: ServerDestination, snapshot: Snapshot, task: string): Promise<AgentTaskReceipt> {
   if (!server.token) throw new Error(t("An administrator API key is required for AI tasks."));
