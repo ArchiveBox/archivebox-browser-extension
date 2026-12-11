@@ -838,6 +838,25 @@ export async function removeFreshOwnedCapture(server: ServerDestination, snapsho
   });
 }
 
+// A domain crawl is an independent server job, never a snapshot upload receipt.
+export async function submitDomainCrawl(server: ServerDestination, pageUrl: string): Promise<void> {
+  if (!server.token) throw new Error(t("API key required"));
+  const page = new URL(pageUrl);
+  if (page.protocol !== 'https:' && page.protocol !== 'http:') throw new Error(t("Open a website tab, then click the ArchiveBox extension to save it."));
+  await ensureServerHostPermission(server.server);
+  const response = await fetchWithTimeout(`${serverBaseUrl(server.server)}/api/v1/crawls/domains`, {
+    method: 'POST', headers: apiHeaders(server.token), credentials: 'omit', redirect: 'error',
+    body: JSON.stringify({ url: `${page.origin}/` }),
+  }, 120_000);
+  if (response.status === 404 || response.status === 405) throw new Error(t("Upgrade this ArchiveBox server to use domain crawls."));
+  if (!response.ok) {
+    const result = await response.json().catch(() => null);
+    throw new Error(typeof result?.detail === 'string' ? result.detail : `HTTP ${response.status}: ${response.statusText}`);
+  }
+  const result = await response.json();
+  if (typeof result?.id !== 'string' || !result.id) throw new Error(t("Invalid domain crawl response from server."));
+}
+
 // Separate from URL/capture submission; the server resolves authoritative context.
 export async function submitAgentTask(server: ServerDestination, snapshot: Snapshot, task: string): Promise<AgentTaskReceipt> {
   if (!server.token) throw new Error(t("An administrator API key is required for AI tasks."));
