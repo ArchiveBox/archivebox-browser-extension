@@ -838,23 +838,41 @@ export async function removeFreshOwnedCapture(server: ServerDestination, snapsho
   });
 }
 
-// A domain crawl is an independent server job, never a snapshot upload receipt.
-export async function submitDomainCrawl(server: ServerDestination, pageUrl: string): Promise<void> {
-  if (!server.token) throw new Error(t("API key required"));
+// Prefill the native Add form using the same settings as Domains > More options.
+// A separate tab leaves the page snapshot and its upload receipt alone.
+export function archiveBoxDomainCrawlUrl(serverUrl: string, pageUrl: string): string {
   const page = new URL(pageUrl);
-  if (page.protocol !== 'https:' && page.protocol !== 'http:') throw new Error(t("Open a website tab, then click the ArchiveBox extension to save it."));
-  await ensureServerHostPermission(server.server);
-  const response = await fetchWithTimeout(`${serverBaseUrl(server.server)}/api/v1/crawls/domains`, {
-    method: 'POST', headers: apiHeaders(server.token), credentials: 'omit', redirect: 'error',
-    body: JSON.stringify({ url: `${page.origin}/` }),
-  }, 120_000);
-  if (response.status === 404 || response.status === 405) throw new Error(t("Upgrade this ArchiveBox server to use domain crawls."));
-  if (!response.ok) {
-    const result = await response.json().catch(() => null);
-    throw new Error(typeof result?.detail === 'string' ? result.detail : `HTTP ${response.status}: ${response.statusText}`);
+  requireHttpServerUrl(page.href);
+  const root = new URL('/', page.origin);
+  const sitemap = new URL('/sitemap.xml', root);
+  sitemap.protocol = 'https:';
+
+  const target = new URL(serverBaseUrl(serverUrl) + '/add/');
+  // ArchiveBox's split-origin mode serves forms on admin.<base>, not api.<base>.
+  if (/^(api|web)\./i.test(target.hostname)) {
+    target.hostname = target.hostname.replace(/^(api|web)\./i, 'admin.');
   }
-  const result = await response.json();
-  if (typeof result?.id !== 'string' || !result.id) throw new Error(t("Invalid domain crawl response from server."));
+  const escape = (value: string) => [...value].map(char => '.+*?^$()[]{}|'.includes(char) || char.charCodeAt(0) === 92 ? String.fromCharCode(92) + char : char).join('');
+  const host = escape(root.hostname);
+  const port = root.port ? ':' + escape(root.port) : '(?::(?:80|443))?';
+  const authority = '^(?i:https?://' + host + port + ')(?:/|[?#]|$)';
+  target.search = new URLSearchParams({
+    url: [...new Set([root.href, sitemap.href])].join('\n'),
+    tag: 'site-clone',
+    depth: '3',
+    max_urls: '100',
+    crawl_max_concurrent_snapshots: '2',
+    crawl_timeout: '3600',
+    permissions: 'private',
+    schedule: '',
+    persona: '',
+    url_filters_same_domain_only: '1',
+    url_filters_subpaths_only: '0',
+    url_filters_only_new: '1',
+    url_filters_allowlist: authority + '\n^' + escape(sitemap.href) + '$',
+    url_filters_denylist: '',
+  }).toString();
+  return target.href;
 }
 
 // Separate from URL/capture submission; the server resolves authoritative context.
