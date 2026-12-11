@@ -3,7 +3,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { Sparkles, LoaderCircle, Check, X, Trash2, Eye, Settings } from 'lucide-react';
 import { TagChip, TagInputChip, TagList } from '@/src/components/Tags';
-import { archiveBoxServerUrlMatches, findSubmittedSnapshot, getServerPersonas, hasServerHostPermission, removeFromArchiveBox, requestServerHostPermission, submitDomainCrawl, syncArchiveBoxSnapshotTags } from '@/src/lib/archivebox';
+import { archiveBoxServerUrlMatches, findSubmittedSnapshot, getServerPersonas, hasServerHostPermission, removeFromArchiveBox, requestServerHostPermission, archiveBoxDomainCrawlUrl, syncArchiveBoxSnapshotTags } from '@/src/lib/archivebox';
 import { archiveableTabPage } from '@/src/lib/archiveboxUrlExclusions';
 import { ensureArtifactSnapshotId, uploadSnapshotCaptureArtifactsToArchiveBox } from '@/src/lib/archiveboxArtifacts';
 import { mhtmlUnsupportedMessage, singleFileCompanion, supportsMhtmlCapture } from '@/src/lib/browserCapabilities';
@@ -114,8 +114,7 @@ function ArchiveBoxOverlay() {
   const [remoteStatus, setRemoteStatus] = useState<RemoteArchiveStatus>('not_archived');
   const [remoteDetail, setRemoteDetail] = useState('');
   const [crawlMenuOpen, setCrawlMenuOpen] = useState(false);
-  const [domainCrawlBusy, setDomainCrawlBusy] = useState(false);
-  const [domainCrawlStatus, setDomainCrawlStatus] = useState<{ message: string; failed: boolean } | null>(null);
+  const [domainCrawlError, setDomainCrawlError] = useState('');
   const [server, setServer] = useState<ServerDestination | null>(null);
   const server_id = server?.id || '';
   const [serverPersonas, setServerPersonas] = useState<Array<{ id: string; name: string }>>([]);
@@ -367,19 +366,15 @@ function ArchiveBoxOverlay() {
   }
 
   async function crawlEntireDomain() {
-    if (domainCrawlBusy || !server?.policy.upload_metadata_to_server || !snapshot) return;
+    if (!server || !snapshot) return;
     setCrawlMenuOpen(false);
-    setDomainCrawlBusy(true);
-    setDomainCrawlStatus(null);
+    setDomainCrawlError('');
     try {
-      await ensureConfiguredServerPermission(true);
-      // Leave the normal page snapshot and its upload receipt untouched.
-      await submitDomainCrawl(server, snapshot.url);
-      setDomainCrawlStatus({ message: t("Domain crawl queued separately."), failed: false });
+      // Native Add form confirmation starts an independent crawl; the regular
+      // snapshot continues through its existing auto-submission pipeline.
+      await browser.tabs.create({ url: archiveBoxDomainCrawlUrl(server.server, snapshot.url) });
     } catch (error) {
-      setDomainCrawlStatus({ message: t("Unable to queue domain crawl: $1", error instanceof Error ? error.message : String(error)), failed: true });
-    } finally {
-      setDomainCrawlBusy(false);
+      setDomainCrawlError(t("Unable to open domain crawl form: $1", error instanceof Error ? error.message : String(error)));
     }
   }
 
@@ -1188,7 +1183,7 @@ function ArchiveBoxOverlay() {
               <button
                 type="button"
                 role="menuitem"
-                disabled={domainCrawlBusy || !server?.policy.upload_metadata_to_server || !snapshot}
+                disabled={!server || !snapshot}
                 onClick={() => void crawlEntireDomain()}
               >
                 {t("Entire domain")}
@@ -1233,8 +1228,7 @@ function ArchiveBoxOverlay() {
         {agentError && <small role="alert" className="archivebox-overlay__persona-error">{agentError}</small>}
       </form>}
 
-      {domainCrawlBusy && <small role="status">{t("Queuing domain crawl…")}</small>}
-      {domainCrawlStatus && <small role={domainCrawlStatus.failed ? 'alert' : 'status'} className={domainCrawlStatus.failed ? 'archivebox-overlay__persona-error' : undefined}>{domainCrawlStatus.message}</small>}
+      {domainCrawlError && <small role="alert" className="archivebox-overlay__persona-error">{domainCrawlError}</small>}
           {personasError && <small className="archivebox-overlay__persona-error">{t("Unable to load personas: $1", personasError)}</small>}
       <div className="archivebox-overlay__states" aria-label={t("Archive status")}>
         <div className="archivebox-overlay__state-row">
