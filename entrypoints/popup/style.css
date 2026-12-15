@@ -190,8 +190,7 @@ body {
   gap: 4px;
 }
 
-.archivebox-overlay .archivebox-tag-chip,
-.archivebox-overlay .archivebox-tag-chip > span {
+.archivebox-overlay .archivebox-tag-chip {
   display: inline-flex;
   align-items: center;
   height: 22px;
@@ -200,9 +199,6 @@ body {
   font-size: 12px;
   font-weight: 550;
   line-height: 1;
-}
-
-.archivebox-overlay .archivebox-tag-chip {
   padding: 0 5px;
   min-width: 0;
   border-radius: 4px;
@@ -231,7 +227,8 @@ body {
   stroke-width: 1.75;
 }
 
-.archivebox-overlay .archivebox-tag-chip > span {
+/* Only truncate tag labels. The editing chip also contains the listbox. */
+.archivebox-overlay .archivebox-tag-chip:not(.archivebox-tag-chip--editing) > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -508,8 +505,32 @@ button.archivebox-overlay__tag-chip {
   font-size: inherit;
 }
 
+/* The input ends the flex row. Align the menu with its right edge so it
+   can extend to the left when the remaining space is narrow. */
+.archivebox-overlay .archivebox-tag-chip--editing:has(.archivebox-tag-autocomplete) {
+  flex-grow: 1;
+}
+
 .archivebox-overlay .archivebox-tag-autocomplete {
-  width: 100%;
+  width: max(200px, 100%);
+  left: auto;
+  right: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+@media (pointer: coarse) {
+  /* Keep iPhone Safari from zooming the popup on focus. */
+  .archivebox-overlay .archivebox-tag-chip__input {
+    font-size: 16px;
+  }
+
+  .archivebox-overlay .archivebox-tag-autocomplete {
+    max-height: none;
+  }
+
+  .archivebox-overlay .archivebox-tag-autocomplete button {
+    min-height: 36px;
+  }
 }
 
 .archivebox-overlay__crawl {

@@ -1632,6 +1632,56 @@ test('action popup saves MHTML + screenshots without console errors or closing t
   }
 });
 
+test('popup tag autocomplete keeps matches visible and selectable on desktop and mobile', async () => {
+  const server = await startFixtureServer();
+  const harness = await launchHarness();
+  try {
+    await setExtensionStorage(harness, {
+      ...serverSettings(''),
+      save_mhtml_locally: false,
+      save_screenshots_locally: false,
+    });
+    const page = await harness.context.newPage();
+    await page.goto(server.url);
+    const popup = await harness.context.newPage();
+    await popup.goto(`chrome-extension://${harness.extensionId}/popup.html`);
+    const input = popup.getByPlaceholder('+ tag', { exact: true });
+    const tags = ['security', 'security-news', 'security-research', 'security-updates', 'security-tools', 'security-'.repeat(12)];
+    for (const tag of tags) {
+      await input.fill(tag);
+      await input.press('Enter');
+      await expect(popup.getByTitle(`Remove tag ${tag}`, { exact: true })).toBeVisible();
+    }
+    await page.goto(`${server.url}?article=2`);
+    await popup.reload();
+    await input.fill('sec');
+    const matches = popup.getByRole('listbox').getByRole('option');
+    await expect(matches).toHaveCount(tags.length);
+    const touch = await harness.context.newCDPSession(popup);
+    for (const width of [560, 430, 390, 375, 320]) {
+      if (width === 430) await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+      await popup.setViewportSize({ width, height: 600 });
+      // A clipped option can still pass toBeVisible and scroll into view on click.
+      for (const match of await matches.all()) await expect(match).toBeInViewport({ ratio: 1 });
+      expect(await popup.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    }
+    await matches.getByText('security-research', { exact: true }).click();
+    await expect(popup.getByTitle('Remove tag security-research')).toBeVisible();
+    await expect(input).toHaveValue('');
+    await expect(matches).toHaveCount(0);
+    await input.fill('sec');
+    await input.press('ArrowDown');
+    const selected = await popup.getByRole('option', { selected: true }).innerText();
+    await input.press('Enter');
+    await expect(popup.getByTitle(`Remove tag ${selected}`, { exact: true })).toBeVisible();
+    await popup.reload();
+    await expect(popup.locator('.archivebox-tag-chip--current')).toHaveCount(2);
+  } finally {
+    await closeHarness(harness);
+    await new Promise<void>((resolve) => server.server.close(() => resolve()));
+  }
+});
+
 test('popup fits mobile viewports without horizontal overflow', async () => {
   const server = await startFixtureServer();
   const harness = await launchHarness();
