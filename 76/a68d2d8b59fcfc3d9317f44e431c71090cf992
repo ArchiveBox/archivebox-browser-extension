@@ -1,0 +1,21 @@
+tests/popup.test.ts
+  s_73e6c617b4a8d0::t_0fc8c5e6e5f868 1672-1677,1679,1682
+src/components/Tags.tsx
+  s_73e6c617b4a8d0::t_96918aa81cbd5b 140-142
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "76a68d2d8b59fcfc3d9317f44e431c71090cf992",
+  "prompts": {},
+  "sessions": {
+    "s_73e6c617b4a8d0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a0f-0da0-7cc3-922f-2df9adf09946",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
