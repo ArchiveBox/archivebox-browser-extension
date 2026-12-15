@@ -137,7 +137,9 @@ export function TagInputChip({
               role="option"
               aria-selected={index === selectedSuggestionIndex}
               onMouseDown={(event) => event.preventDefault()}
-              onMouseEnter={() => setSelectedSuggestionIndex(index)}
+              // A menu opening under a stationary pointer fires mouseenter,
+              // which would replace the keyboard selection before Enter.
+              onMouseMove={() => setSelectedSuggestionIndex(index)}
               onClick={() => commitTag(tag)}
               type="button"
             >

@@ -1669,9 +1669,17 @@ test('popup tag autocomplete keeps matches visible and selectable on desktop and
     await expect(popup.getByTitle('Remove tag security-research')).toBeVisible();
     await expect(input).toHaveValue('');
     await expect(matches).toHaveCount(0);
+    // Reopening the list under a stationary pointer must leave selection
+    // to the keyboard, even when the first tag wrapped the input to a new row.
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await popup.setViewportSize({ width: 560, height: 600 });
+    const field = (await input.boundingBox())!;
+    await popup.mouse.move(field.x + 10, field.y + field.height + 65);
     await input.fill('sec');
+    await expect(popup.locator('[role="option"]:hover')).toHaveCount(1);
     await input.press('ArrowDown');
     const selected = await popup.getByRole('option', { selected: true }).innerText();
+    expect(selected).toBe(await matches.first().innerText());
     await input.press('Enter');
     await expect(popup.getByTitle(`Remove tag ${selected}`, { exact: true })).toBeVisible();
     await popup.reload();

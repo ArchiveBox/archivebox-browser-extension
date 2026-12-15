@@ -220,7 +220,6 @@ button.archivebox-tag-chip {
   text-align: left;
 }
 
-.archivebox-tag-autocomplete button:hover,
 .archivebox-tag-autocomplete button.selected {
   background: #eef4ff !important;
   color: #123f80 !important;
