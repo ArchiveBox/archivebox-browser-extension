@@ -41,7 +41,13 @@ export default defineConfig({
     'build:publicAssets': (_wxt, files) => {
       files.push({ absoluteSrc: path.resolve('node_modules/@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm'), relativeDest: 'assets/wa-sqlite-async.wasm' });
     },
-    'build:manifestGenerated': (_wxt, manifest) => {
+    'build:manifestGenerated': (wxt, manifest) => {
+      // iOS 26.5 Safari terminates the popup and worker together on a Web
+      // Lock request. Run the same script in a nonpersistent background page
+      // so wa-sqlite can still coordinate writes with the popup.
+      if (wxt.config.browser === 'safari' && manifest.background && 'service_worker' in manifest.background) {
+        manifest.background = { scripts: [manifest.background.service_worker], persistent: false };
+      }
       if (manifest.content_scripts?.length === 0) {
         delete manifest.content_scripts;
       }
