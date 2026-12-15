@@ -1,0 +1,38 @@
+src/components/tags.css
+  s_73e6c617b4a8d0::t_ad069da20f25b2 33,35,194
+tests/options-responsive.test.ts
+  s_73e6c617b4a8d0::t_5c694a7e992827 121,127-132,134-135,139-144
+  s_73e6c617b4a8d0::t_9550a04d2385de 116-120,122-126,145-149
+  s_73e6c617b4a8d0::t_85e96caa8a90e3 133,136-138
+src/components/Tags.tsx
+  s_73e6c617b4a8d0::t_bfe86248f1efd5 3,70,81,88,90-93,95-97
+  s_73e6c617b4a8d0::t_7d1f3d1a95e597 87,89,94
+src/lib/models.ts
+  s_73e6c617b4a8d0::t_8a0cad5ecd78b1 229-231,235,242-253
+  s_73e6c617b4a8d0::t_3a940d4939320c 10,409-410,412-427,431,434
+src/options/OptionsApp.tsx
+  s_73e6c617b4a8d0::t_237da6e4f4b024 300-301,303,305-306,308-316,319,328,331,343
+  s_73e6c617b4a8d0::t_efa0f76e0ba06e 332-342,819,1045,1060-1067,1074-1077,2329,2358,2368-2370,2692
+tests/scale.test.ts
+  s_73e6c617b4a8d0::t_fb0c9a2d058635 26-32,35
+src/options/options.css
+  s_73e6c617b4a8d0::t_ad069da20f25b2 906-915,1618-1632,1760
+entrypoints/popup/main.tsx
+  s_73e6c617b4a8d0::t_6dcde36fb01b51 106,290,541,547,1079
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "551afdd393c5b13eeb19a40624ff24d3c5effc17",
+  "prompts": {},
+  "sessions": {
+    "s_73e6c617b4a8d0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27a0f-0da0-7cc3-922f-2df9adf09946",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
