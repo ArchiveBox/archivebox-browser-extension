@@ -515,7 +515,6 @@ button.archivebox-overlay__tag-chip {
   width: max(200px, 100%);
   left: auto;
   right: 0;
-  grid-template-columns: minmax(0, 1fr);
 }
 
 @media (pointer: coarse) {

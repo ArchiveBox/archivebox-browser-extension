@@ -7,6 +7,7 @@ import { snapshotRelativePath } from './opfs';
 import { defaultServerPolicy, defaultServers } from './server_registry';
 import { getConfig } from './storage';
 import { migratePublishedStorage } from './storage_migration';
+import { matchingTagSuggestions } from './tags';
 import type { CaptureKind, ConfigState, RemoteCopy, ServerConfiguration, Snapshot } from './types';
 import { uuidv7 } from './uuid';
 
@@ -225,24 +226,31 @@ async function readSnapshots(tx: Tx, rows: SnapshotRow[]): Promise<Snapshot[]> {
   const results = await tx.select({ snapshot_id: core_archiveresult.snapshot_id, plugin: core_archiveresult.plugin, output_json: core_archiveresult.output_json })
     .from(core_archiveresult).where(inArray(core_archiveresult.snapshot_id, ids));
   const copies = await tx.select().from(remote_copies).where(inArray(remote_copies.snapshot_id, ids));
-  return rows.map(row => {
+  // Join by id once. Scanning every result and tag for each row creates
+  // quadratic work when the options page refreshes after an import.
+  const snapshots = rows.map(row => {
     const snapshot: Snapshot = {
       id: row.id, url: row.url, timestamp: row.bookmarked_at, created_by_username: row.created_by_username,
       title: row.title, depth: row.depth as Snapshot['depth'],
-      tags: tags.filter(tag => tag.snapshot_id === row.id).map(tag => tag.name),
+      tags: [],
     };
     if (row.favIconUrl !== null) snapshot.favIconUrl = row.favIconUrl;
     if (row.persona_overrides !== null) snapshot.persona_overrides = row.persona_overrides;
     if (row.unassigned_remote_copy !== null) snapshot.unassigned_remote_copy = row.unassigned_remote_copy as RemoteCopy;
-    for (const result of results) {
-      const kind = captureKinds.find(kind => capturePlugins[kind] === result.plugin);
-      if (kind && result.snapshot_id === row.id) Object.assign(snapshot, { [kind]: result.output_json });
-    }
-    for (const copy of copies) {
-      if (copy.snapshot_id === row.id) snapshot.remote_copies = { ...snapshot.remote_copies, [copy.server_id]: copy.remote_copy as RemoteCopy };
-    }
     return snapshot;
   });
+  const byId = new Map(snapshots.map(snapshot => [snapshot.id, snapshot]));
+  for (const tag of tags) byId.get(tag.snapshot_id)!.tags.push(tag.name);
+  for (const result of results) {
+    const kind = captureKinds.find(kind => capturePlugins[kind] === result.plugin);
+    if (kind) Object.assign(byId.get(result.snapshot_id)!, { [kind]: result.output_json });
+  }
+  for (const copy of copies) {
+    const snapshot = byId.get(copy.snapshot_id)!;
+    snapshot.remote_copies ??= {};
+    snapshot.remote_copies[copy.server_id] = copy.remote_copy as RemoteCopy;
+  }
+  return snapshots;
 }
 
 async function selectSnapshots(tx: Tx, where: SQL | undefined, options: { orderBy?: SQL[]; limit?: number; offset?: number } = {}): Promise<Snapshot[]> {
@@ -398,17 +406,32 @@ export async function forEachSnapshotDueForDeletion(fn: (batch: Snapshot[]) => P
   }
 }
 
-// Tag names, most recently applied first, for suggestions.
-export async function snapshotTags(): Promise<string[]> {
+// Fetch only the suggestions the popup or inline editor can display.
+export async function snapshotTags(value: string, excluded: string[]): Promise<string[]> {
   const { orm } = await db();
-  return (await orm.select({ name: core_tag.name }).from(core_tag).orderBy(desc(core_tag.modified_at), core_tag.name)).map(row => row.name);
+  const prefix = value.trim().toLowerCase();
+  // SQLite NOCASE folds ASCII only. Narrow by the literal ASCII prefix in
+  // SQLite, then check Unicode prefixes in bounded batches using JS casing.
+  const ascii = prefix.match(/^[\x00-\x7f]*/)![0];
+  const limit = ascii === prefix ? 6 : batchSize;
+  const matches: string[] = [];
+  for (let offset = 0; ; offset += limit) {
+    const rows = await orm.select({ name: core_tag.name }).from(core_tag)
+      .where(and(ascii ? sql`substr(${core_tag.name}, 1, ${ascii.length}) = ${ascii} COLLATE NOCASE` : undefined,
+        notInArray(core_tag.name, excluded)))
+      .orderBy(desc(core_tag.modified_at), core_tag.name).limit(limit).offset(offset);
+    const names = rows.map(row => row.name);
+    if (ascii === prefix) return names;
+    matches.push(...matchingTagSuggestions(names, prefix));
+    if (matches.length >= 6 || rows.length < limit) return matches.slice(0, 6);
+  }
 }
 
 // [tag, number of snapshots], most used first.
-export async function snapshotTagCounts(): Promise<Array<[string, number]>> {
+export async function snapshotTagCounts(limit: number): Promise<Array<[string, number]>> {
   const { orm } = await db();
   return (await orm.select({ name: core_tag.name, num_snapshots: core_tag.num_snapshots }).from(core_tag)
-    .orderBy(desc(core_tag.num_snapshots), core_tag.name)).map(row => [row.name, row.num_snapshots]);
+    .orderBy(desc(core_tag.num_snapshots), core_tag.name).limit(limit)).map(row => [row.name, row.num_snapshots]);
 }
 
 // Which of these URLs already have a snapshot (for import "new" markers).

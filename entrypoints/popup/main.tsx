@@ -12,7 +12,6 @@ import { addSnapshots, assertLocalCaptureStorageAvailable, deleteSnapshotFiles, 
 import { createSnapshot } from '@/src/lib/snapshots';
 import { getConfig, getPersonas } from '@/src/lib/storage';
 import { resolvePersona } from '@/src/lib/personaSelection';
-import { matchingTagSuggestions } from '@/src/lib/tags';
 import type { ArchiveDepth, RuntimeMessage, RuntimeResponse, Snapshot, ServerDestination } from '@/src/lib/types';
 import { compactUuid } from '@/src/lib/uuid';
 import { submissionAge, submissionMessage } from '@/src/lib/submissionStatus';
@@ -104,7 +103,7 @@ function ArchiveBoxOverlay() {
   const [activePage, setActivePage] = useState<ActivePage | null>(null);
   const [needsTabAccess, setNeedsTabAccess] = useState(false);
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
-  const [allTags, setAllTags] = useState<string[]>([]);
+  const [recentTags, setRecentTags] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [status, setStatus] = useState(t("Saved locally..."));
   const [statusLink, setStatusLink] = useState<{ href: string; label: string; status: string } | null>(null);
@@ -288,7 +287,7 @@ function ArchiveBoxOverlay() {
       setRemoteDetail(receipt.delivery_error);
       setStatus(t("URL submitted. Capture upload failed: $1", receipt.delivery_error));
     }
-    setAllTags(await snapshotTags());
+    setRecentTags(await snapshotTags('', currentSnapshot.tags));
   }
 
   async function ensureConfiguredServerPermission(requestPermission: boolean): Promise<void> {
@@ -539,17 +538,13 @@ function ArchiveBoxOverlay() {
     return [
       '⭐️',
       activePage ? new URL(activePage.url).hostname.replace(/^www\./, '').replace(/\.com$/, '') : '',
-      ...allTags,
+      ...recentTags,
     ]
       .filter(Boolean)
       .filter((tag, index, list) => list.indexOf(tag) === index)
       .filter((tag) => !snapshot.tags.includes(tag))
       .slice(0, 6);
-  }, [activePage, allTags, localStatus, snapshot]);
-
-  const filteredSuggestions = useMemo(() => {
-    return matchingTagSuggestions(allTags, input, snapshot?.tags || []);
-  }, [allTags, input, snapshot]);
+  }, [activePage, recentTags, localStatus, snapshot]);
 
   function close() {
     window.close();
@@ -1081,7 +1076,7 @@ function ArchiveBoxOverlay() {
             <TagInputChip
               value={input}
               placeholder={t("+ tag")}
-              suggestions={filteredSuggestions}
+              excludedTags={snapshot.tags}
               onCommit={addTag}
               onCancel={close}
               onChange={setInput}

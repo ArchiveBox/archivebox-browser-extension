@@ -113,6 +113,40 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
         await page.screenshot({ path: testInfo.outputPath(`${name.toLowerCase().replaceAll(' ', '-')}-${width}.png`), fullPage: true });
       }
     }
+
+    // Reuse the real screenshot file to check that offscreen rows release
+    // their blob URLs and that scrolling back can load the thumbnail again.
+    await seedSnapshots(page, Array.from({ length: 99 }, (_, index) => ({
+      ...entry, id: `thumbnail-${index}`, url: `${entry.url}?${index}`,
+      tags: [`mobile-${index}`, index === 0 ? 'Été_100%' : 'mobile'],
+      screenshot: { storage: 'opfs', path: 'responsive-layout.png', mimeType: 'image/png', capturedAt: entry.timestamp, ...viewport },
+    })));
+    await page.getByRole('navigation').getByRole('button', { name: 'Saved URLs', exact: true }).click();
+    const rows = page.locator('.saved-url-table tbody tr');
+    await expect(rows).toHaveCount(100);
+    const panel = page.locator('.tags-panel');
+    await expect(panel.locator('button b')).toHaveCount(100);
+    await expect(panel).not.toContainText('Été_100%');
+    // Autocomplete must reach beyond the loaded sidebar, preserve Unicode
+    // casing and treat SQL wildcard characters as literal tag text.
+    const row = rows.filter({ hasText: 'a-long-tag-name-with-no-spaces-to-test-wrapping' });
+    await row.evaluate(node => node.scrollIntoView({ block: 'center' }));
+    await row.getByTitle('Add tag', { exact: true }).click();
+    const input = row.getByPlaceholder('tag', { exact: true });
+    await input.fill('MOBILE-');
+    await expect(row.getByRole('option')).toHaveCount(6);
+    for (const match of await row.getByRole('option').all()) await expect(match).toBeInViewport({ ratio: 1 });
+    await input.fill('été_100%');
+    await expect(row.getByRole('option')).toHaveText('Été_100%');
+    await input.press('Escape');
+    await panel.getByText('Load more').click();
+    await expect(panel.locator('button b')).toHaveCount(102);
+    await expect(panel).toContainText('Été_100%');
+    for (const [near, far] of [[rows.first(), rows.last()], [rows.last(), rows.first()], [rows.first(), rows.last()]] as const) {
+      await near.scrollIntoViewIfNeeded();
+      await expect(near.locator('.snapshot-screenshot-thumb')).toBeVisible();
+      await expect(far.locator('.snapshot-screenshot-thumb')).toHaveCount(0);
+    }
   } finally {
     await harness.close();
   }

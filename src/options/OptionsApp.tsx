@@ -62,14 +62,12 @@ import {
   readSnapshotSingleFileBlob,
   savedSnapshotUrls,
   snapshotTagCounts,
-  snapshotTags,
   updateSnapshot,
   updateSnapshots,
   type SnapshotSort,
 } from '@/src/lib/models';
 import { renderMhtmlToHtml } from '@/src/lib/mhtml';
 import { createSnapshot } from '@/src/lib/snapshots';
-import { matchingTagSuggestions } from '@/src/lib/tags';
 import { setUiLanguage, t } from '@/src/lib/i18n';
 import { getCookieSyncStates, disablePersonaCookieSync, syncPersonaManually, type CookieSyncState } from '@/src/lib/cookieSync';
 import { currentPersonaSettings, detectPersonaLocation } from '@/src/lib/personaSettings';
@@ -299,13 +297,26 @@ function SnapshotFavicon({ url }: { url?: string | null }) {
 }
 
 function SnapshotScreenshotThumb({ snapshot }: { snapshot: Snapshot }) {
+  const container = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
   const [objectUrl, setObjectUrl] = useState('');
+  const screenshot = snapshot.screenshot || snapshot.viewport_screenshot;
+
+  // Native image lazy loading starts after we have opened the original
+  // capture. Keep file reads and blob URLs near the viewport instead.
+  useEffect(() => {
+    if (!container.current || !screenshot?.path) return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry!.isIntersecting), { rootMargin: '200px' });
+    observer.observe(container.current);
+    return () => observer.disconnect();
+  }, [screenshot?.path]);
 
   useEffect(() => {
+    setObjectUrl('');
+    if (!visible || !screenshot?.path) return;
     let cancelled = false;
     let nextObjectUrl = '';
-    setObjectUrl('');
-    readSnapshotScreenshotBlob(snapshot.screenshot || snapshot.viewport_screenshot).then((blob) => {
+    readSnapshotScreenshotBlob(screenshot).then((blob) => {
       if (!blob || cancelled) return;
       nextObjectUrl = URL.createObjectURL(blob);
       setObjectUrl(nextObjectUrl);
@@ -314,27 +325,22 @@ function SnapshotScreenshotThumb({ snapshot }: { snapshot: Snapshot }) {
       cancelled = true;
       if (nextObjectUrl) URL.revokeObjectURL(nextObjectUrl);
     };
-  }, [(snapshot.screenshot || snapshot.viewport_screenshot)?.path]);
-
-  if (!objectUrl) {
-    return <span className="snapshot-screenshot-placeholder" aria-hidden="true" />;
-  }
+  }, [visible, screenshot?.path]);
 
   return (
-    <a
-      className="snapshot-screenshot-link"
-      href={extensionUrl(`/options.html?screenshot=${encodeURIComponent(snapshot.id)}`)}
-      target="_blank"
-      rel="noopener noreferrer"
-      title={t("Open local screenshot: $1", (snapshot.screenshot || snapshot.viewport_screenshot)?.path || '')}
-    >
-      <img
-        className="snapshot-screenshot-thumb"
-        src={objectUrl}
-        alt=""
-        loading="lazy"
-      />
-    </a>
+    <div ref={container}>
+      {!objectUrl ? <span className="snapshot-screenshot-placeholder" aria-hidden="true" /> : (
+        <a
+          className="snapshot-screenshot-link"
+          href={extensionUrl(`/options.html?screenshot=${encodeURIComponent(snapshot.id)}`)}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={t("Open local screenshot: $1", screenshot?.path || '')}
+        >
+          <img className="snapshot-screenshot-thumb" src={objectUrl} alt="" loading="lazy" />
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -810,7 +816,7 @@ function OptionsMain() {
   const [hasMoreSnapshots, setHasMoreSnapshots] = useState(false);
   const [savedCount, setSavedCount] = useState(0);
   const [matchingCount, setMatchingCount] = useState(0);
-  const [tags, setTags] = useState<string[]>([]);
+  const [tagLimit, setTagLimit] = useState(savedUrlPageSize);
   const [tagCounts, setTagCounts] = useState<Array<[string, number]>>([]);
   const [selection, setSelection] = useState<Selection>(noSelection);
   const [filterText, setFilterText] = useState('');
@@ -947,10 +953,6 @@ function OptionsMain() {
   // Thumbnail column only when a row on screen has a screenshot.
   const hasSavedScreenshots = snapshots.some((snapshot) => Boolean((snapshot.screenshot || snapshot.viewport_screenshot)?.path));
 
-  const modalTagSuggestions = useMemo(() => {
-    return matchingTagSuggestions(tags, newTag, modalTags);
-  }, [modalTags, newTag, tags]);
-
   const filteredImportItems = useMemo(() => {
     const lowered = importFilter.toLowerCase();
     return importItems.filter((item) => {
@@ -1040,9 +1042,8 @@ function OptionsMain() {
     const request = ++latestSnapshotLoad.current;
     const query = { search: searchText };
     const total = countSnapshots();
-    const [{ snapshots: rows, hasMore }, matching, saved, counts, allTags] = await Promise.all([
+    const [{ snapshots: rows, hasMore }, matching, saved] = await Promise.all([
       listSnapshots(query, savedUrlSort, { offset: 0, limit }), searchText.trim() ? countSnapshots(query) : total, total,
-      snapshotTagCounts(), snapshotTags(),
     ]);
     // A page opened for one snapshot (?highlight=) shows it even when it is not on the first page.
     const highlighted = highlightedSnapshotId && !rows.some(row => row.id === highlightedSnapshotId)
@@ -1053,18 +1054,27 @@ function OptionsMain() {
     setHasMoreSnapshots(hasMore);
     setMatchingCount(matching);
     setSavedCount(saved);
-    setTagCounts(counts);
-    setTags(allTags);
     if (!saved) { setModalTags([]); setEditingTags(false); }
   }, [searchText, savedUrlSort, highlightedSnapshotId]);
   useEffect(() => { void loadSnapshotWindow(savedUrlPageSize); }, [loadSnapshotWindow]);
+  // Counts cover the whole collection. Paging through tags must not reset
+  // the saved URL list, and changing the URL search need not recount tags.
+  const [tagRevision, setTagRevision] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    void snapshotTagCounts(tagLimit + 1).then(counts => { if (!cancelled) setTagCounts(counts); });
+    return () => { cancelled = true; };
+  }, [tagLimit, tagRevision]);
   // Writes from any context (popup, background sync, another tab) reload the
   // rows already on screen. Bursts (a bulk edit, an import) coalesce.
   useEffect(() => {
     let timer = 0;
     const unsubscribe = onSnapshotsChanged(() => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void loadSnapshotWindow(Math.max(savedUrlPageSize, queriedRows.current)), 100);
+      timer = window.setTimeout(() => {
+        void loadSnapshotWindow(Math.max(savedUrlPageSize, queriedRows.current));
+        setTagRevision(value => value + 1);
+      }, 100);
     });
     return () => { window.clearTimeout(timer); unsubscribe(); };
   }, [loadSnapshotWindow]);
@@ -2274,9 +2284,6 @@ function OptionsMain() {
                 <tbody>
                   {snapshots.map((snapshot) => {
                     const syncStatus = snapshotSyncStatus(snapshot, server_id, syncStatuses[snapshot.id]);
-                    const inlineTagSuggestions = inlineTagEditor?.snapshot_id === snapshot.id
-                      ? matchingTagSuggestions(tags, inlineTagEditor.value, snapshot.tags)
-                      : [];
                     return (
                       <tr
                         className={highlightedSnapshotId === snapshot.id ? 'snapshot-row--highlighted' : ''}
@@ -2319,7 +2326,7 @@ function OptionsMain() {
                                 value={inlineTagEditor.value}
                                 autoFocus
                                 placeholder={t("tag")}
-                                suggestions={inlineTagSuggestions}
+                                excludedTags={snapshot.tags}
                                 onCommit={(tag) => addInlineTag(snapshot, tag)}
                                 onCancel={() => setInlineTagEditor(null)}
                                 onBlur={() => {
@@ -2348,7 +2355,7 @@ function OptionsMain() {
           </div>
           <aside className="panel tags-panel">
             <h2>{t("Tags")}</h2>
-            {tagCounts.map(([tag, count]) => (
+            {tagCounts.slice(0, tagLimit).map(([tag, count]) => (
               <button
                 key={tag}
                 className={filterText.toLowerCase() === tag.toLowerCase() ? 'active' : ''}
@@ -2358,6 +2365,9 @@ function OptionsMain() {
                 <b>{count}</b>
               </button>
             ))}
+            {tagCounts.length > tagLimit && (
+              <button type="button" className="load-more" onClick={() => setTagLimit(limit => limit + savedUrlPageSize)}>{t("Load more")}</button>
+            )}
           </aside>
         </section>
       )}
@@ -2679,7 +2689,7 @@ function OptionsMain() {
               <TagInputChip
                 value={newTag}
                 placeholder={t("Add tag")}
-                suggestions={modalTagSuggestions}
+                excludedTags={modalTags}
                 onCommit={addModalTag}
                 onChange={setNewTag}
               />

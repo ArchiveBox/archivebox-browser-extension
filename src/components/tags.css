@@ -30,9 +30,9 @@
 }
 
 .snapshot-row .archivebox-tag-chip,
-.snapshot-row .archivebox-tag-chip > span,
+.snapshot-row .archivebox-tag-chip:not(.archivebox-tag-chip--editing) > span,
 .saved-url-table .archivebox-tag-chip,
-.saved-url-table .archivebox-tag-chip > span {
+.saved-url-table .archivebox-tag-chip:not(.archivebox-tag-chip--editing) > span {
   display: inline-flex;
   font-family: inherit;
   font-size: inherit;
@@ -191,6 +191,7 @@ button.archivebox-tag-chip {
   left: 0;
   z-index: 1000000;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: max(150px, 100%);
   max-height: 164px;
   overflow: auto;

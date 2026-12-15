@@ -903,6 +903,16 @@ code {
   width: 108px;
 }
 
+.saved-url-tags .archivebox-tag-chip--editing:has(.archivebox-tag-autocomplete) {
+  flex-grow: 1;
+}
+
+.saved-url-tags .archivebox-tag-autocomplete {
+  left: auto;
+  right: 0;
+  width: max(180px, 100%);
+}
+
 .saved-url-tags .archivebox-tag-chip__input {
   height: 16px;
   min-height: 16px;
@@ -1605,6 +1615,21 @@ code {
   font-size: 14px;
 }
 
+/* Keep the list inside the scrollable dialog even when it has six rows. */
+.modal .toolbar .archivebox-tag-chip--editing:has(.archivebox-tag-autocomplete) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  padding-block: 4px;
+  border-radius: 10px;
+}
+
+.modal .archivebox-tag-autocomplete {
+  position: static;
+  width: 100%;
+  box-shadow: none;
+}
+
 .modal-actions {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1732,7 +1757,7 @@ code {
   min-width: 0;
 }
 
-.archivebox-tag-chip > span {
+.archivebox-tag-chip:not(.archivebox-tag-chip--editing) > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

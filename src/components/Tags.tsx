@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import type { FocusEventHandler, KeyboardEventHandler, ReactNode } from 'react';
+import { snapshotTags } from '../lib/models';
 import './tags.css';
 
 type TagChipVariant = 'current' | 'suggestion' | 'add';
@@ -66,7 +67,7 @@ export function TagInputChip({
   onBlur,
   onChange,
   onKeyDown,
-  suggestions = [],
+  excludedTags,
   onCommit,
   onCancel,
   commitOnSpace = true,
@@ -77,12 +78,23 @@ export function TagInputChip({
   onBlur?: FocusEventHandler<HTMLInputElement>;
   onChange: (value: string) => void;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
-  suggestions?: string[];
+  excludedTags: string[];
   onCommit?: (tag: string) => void;
   onCancel?: () => void;
   commitOnSpace?: boolean;
 }) {
   const listboxId = useId();
+  const [matches, setMatches] = useState<{ value: string; excluded: string[]; tags: string[] }>();
+  // Never commit a result for the previous input while SQLite is answering.
+  const suggestions = matches?.value === value && matches.excluded === excludedTags ? matches.tags : [];
+  useEffect(() => {
+    if (!value.trim()) return;
+    let cancelled = false;
+    void snapshotTags(value, excludedTags).then(tags => {
+      if (!cancelled) setMatches({ value, excluded: excludedTags, tags });
+    });
+    return () => { cancelled = true; };
+  }, [value, excludedTags]);
   const [selectedSuggestionIndex, setSelectedSuggestionIndex] = useState(-1);
   const showSuggestions = suggestions.length > 0 && Boolean(onCommit);
 

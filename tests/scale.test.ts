@@ -23,10 +23,16 @@ test(`saved URLs stay fast with ${total} snapshots`, async ({}, testInfo) => {
     await page.goto(`chrome-extension://${harness.id}/options.html`);
     await expect(page.locator('.saved-url-count')).toBeVisible();
 
-    // Generated inside the page, written through the real store in batches.
+    // Chrome reuses the options page's JS heap across reloads. Generate the
+    // fixtures in the extension worker so the first-paint sample doesn't
+    // include uncollected batches and SQLite buffers from the bulk writer.
+    // Keep the page open to receive the real snapshot change notifications.
+    const workerUrl = `chrome-extension://${harness.id}/background.js`;
+    const worker = harness.context.serviceWorkers().find(worker => worker.url() === workerUrl)
+      ?? await harness.context.waitForEvent('serviceworker', worker => worker.url() === workerUrl);
     const seeded = performance.now();
     for (let start = 0; start < total; start += 5_000) {
-      await page.evaluate(async ({ start, end }) => {
+      await worker.evaluate(async ({ start, end }) => {
         const models = (globalThis as typeof globalThis & { archiveboxModels: Models }).archiveboxModels;
         const snapshots = [];
         for (let index = start; index < end; index++) {
