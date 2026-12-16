@@ -26,6 +26,7 @@ test('clearing browser cookies stops their sync without deleting saved persona c
     const name = `Cookie clearing ${Date.now()}`;
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
+    await expect(page.getByText(`Created profile "${name}"`, { exact: true })).toBeVisible();
     await page.getByRole('checkbox', { name: 'Select all visible cookie domains', exact: true }).check();
     await page.getByRole('button', { name: `Add to ${name}`, exact: true }).click();
     await page.getByRole('button', { name: 'Sync now', exact: true }).click();

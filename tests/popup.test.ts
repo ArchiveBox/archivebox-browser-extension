@@ -1102,6 +1102,7 @@ test('persona URL submission uses real API acceptance without fetching API docum
     const name = `submission-${Date.now()}`;
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
+    await expect(page.getByText(`Created profile "${name}"`, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect(page.locator('.persona-sync-time time')).toBeVisible();
     await expect(page.locator('.persona-current')).toHaveText('Used for archiving');
@@ -1189,6 +1190,7 @@ test('persona sync updates the real remote persona while location permission is 
     const name = `extension-settings-${Date.now()}`;
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
+    await expect(page.getByText(`Created profile "${name}"`, { exact: true })).toBeVisible();
     const profile = page.locator('.persona.active');
     await profile.locator('.persona-settings summary').click();
     await profile.getByLabel('User Agent', { exact: true }).fill('stale-user-agent');

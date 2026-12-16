@@ -19,6 +19,8 @@ test('sync controls report real uploads, sync added sites immediately, and persi
     const name = `Cookie sync ${Date.now()}`;
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
+    // The previous profile has the same sync controls until the new profile is saved and selected.
+    await expect(page.getByText(`Created profile "${name}"`, { exact: true })).toBeVisible();
     const autoSync = page.getByRole('checkbox', { name: 'Auto-sync', exact: true });
     await expect(autoSync).not.toBeChecked();
     await expect(page.getByText('Never synced', { exact: true })).toBeVisible();
