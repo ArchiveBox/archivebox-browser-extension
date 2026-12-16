@@ -1,0 +1,23 @@
+tests/cookie-clearing.test.ts
+  s_9c7265c634e212::t_cb7b3f8d41cf29 29
+tests/cookie-sync-ui.test.ts
+  s_9c7265c634e212::t_aac670c52db5e9 22-23
+tests/popup.test.ts
+  s_9c7265c634e212::t_56587e5f0390ef 1105,1193
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3abc3b6b48ab0fc68e268018cdb772c8d2ef7fb3",
+  "prompts": {},
+  "sessions": {
+    "s_9c7265c634e212": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a27dc4-a70d-7623-9d87-9315a551f001",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
