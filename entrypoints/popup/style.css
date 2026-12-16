@@ -588,9 +588,17 @@ button.archivebox-overlay__tag-chip {
   text-align: left;
   cursor: pointer;
   font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
 }
 
-.archivebox-overlay__crawl-menu button:hover,
+.archivebox-overlay__crawl-menu button:disabled {
+  color: var(--popup-muted);
+  cursor: default;
+}
+
+.archivebox-overlay__crawl-menu button:hover:not(:disabled),
 .archivebox-overlay__crawl-menu button.selected {
   background: #f2eae7;
   color: #8b2a2a;
@@ -805,6 +813,7 @@ button.archivebox-overlay__tag-chip {
 
   /* Anchor the wide menu to the header, not the narrow middle button. */
   .archivebox-overlay__crawl { position: static; }
+  .archivebox-overlay__crawl-menu { left: 0; right: auto; }
 
   .archivebox-overlay__header button {
     font-size: 11px;
@@ -813,6 +822,16 @@ button.archivebox-overlay__tag-chip {
 
   .archivebox-overlay__capture-actions {
     gap: 3px;
+  }
+
+  /* Three capture buttons can squeeze Persona under the AI button. Safari
+     only has Screenshot, so keep its actions together on one line. */
+  .archivebox-overlay__header:has(.archivebox-overlay__capture-button:nth-child(3)) {
+    grid-template-columns: max-content minmax(0, 1fr) 28px;
+  }
+
+  .archivebox-overlay__capture-actions:has(:nth-child(3)) {
+    grid-column: 1 / -1;
   }
 
   .archivebox-overlay__crawl-button {

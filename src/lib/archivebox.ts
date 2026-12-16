@@ -140,6 +140,28 @@ export function archiveBoxSnapshotUrl(serverUrl: string, url: string, legacy = f
   return `${serverBaseUrl(serverUrl)}/archive/${path}`;
 }
 
+export function archiveBoxDomainCrawlUrl(serverUrl: string, pageUrl: string, persona: string): string {
+  // Mirror the server's "Crawl entire domain" action using the older Add
+  // form. Only the site root and sitemap belong in the URL, never the
+  // current article's path, query, fragment or credentials.
+  const page = new URL(pageUrl);
+  const host = page.hostname.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const params = new URLSearchParams({
+    url: `${page.origin}/\nhttps://${page.host}/sitemap.xml`,
+    persona,
+    permissions: 'private',
+    depth: '4',
+    max_urls: '1000',
+    crawl_timeout: '3600',
+    crawl_max_concurrent_snapshots: '2',
+    url_filters_same_domain_only: '1',
+    url_filters_subpaths_only: '0',
+    url_filters_only_new: '1',
+    url_filters_allowlist: `^https?://(${host})([:/]|$)`,
+  });
+  return `${serverBaseUrl(serverUrl)}/add/?${params}`;
+}
+
 export async function supportsArchiveBoxApi(serverUrl: string): Promise<boolean> {
   const response = await fetchWithTimeout(`${serverBaseUrl(serverUrl)}/api/`, {
     credentials: 'include',

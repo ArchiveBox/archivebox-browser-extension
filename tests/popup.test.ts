@@ -1690,6 +1690,57 @@ test('popup tag autocomplete keeps matches visible and selectable on desktop and
   }
 });
 
+test('Crawl entire domain opens the server Add form without changing the saved page depth', async ({ archivebox }) => {
+  const source = await startFixtureServer();
+  const harness = await launchHarness();
+  try {
+    const id = await configureServer(harness, archivebox.server, archivebox.key);
+    await setExtensionStorage(harness, {
+      server_policies: { [id]: { upload_metadata_to_server: false } },
+      save_mhtml_locally: false, save_screenshots_locally: false,
+    });
+    const page = await harness.context.newPage();
+    const url = source.url + 'article/123?ref=private#fragment';
+    await page.goto(url);
+    const popup = await harness.context.newPage();
+    await popup.goto(`chrome-extension://${harness.extensionId}/popup.html`);
+    await expect(popup.getByPlaceholder('+ tag', { exact: true })).toBeVisible();
+    await popup.getByRole('button', { name: 'Crawl', exact: true }).click();
+    const domain = popup.getByRole('menuitem', { name: 'Crawl entire domain' });
+    await expect(domain).toBeEnabled();
+    const items = popup.getByRole('menuitem');
+    await expect(items.last()).toHaveAccessibleName('Crawl entire domain');
+    const weight = await items.nth(1).evaluate(button => getComputedStyle(button).fontWeight);
+    await expect(domain).toHaveCSS('font-weight', weight);
+    const opened = harness.context.waitForEvent('page');
+    await domain.click();
+    const tab = await opened;
+    await tab.waitForLoadState('domcontentloaded');
+    // A private server must preserve the complete form URL through login.
+    const landing = new URL(tab.url());
+    expect(landing.origin).toBe(new URL(archivebox.server).origin);
+    const add = new URL(landing.searchParams.get('next') || landing.href, landing);
+    expect(add.origin + add.pathname).toBe(archivebox.server + '/add/');
+    const params = add.searchParams;
+    expect(params.get('url')).toBe(source.url + '\nhttps://' + new URL(source.url).host + '/sitemap.xml');
+    expect(params.get('url_filters_allowlist')).toBe('^https?://(127\\.0\\.0\\.1)([:/]|$)');
+    expect(params.get('url_filters_same_domain_only')).toBe('1');
+    expect(params.get('url_filters_subpaths_only')).toBe('0');
+    expect(params.get('url_filters_only_new')).toBe('1');
+    expect(params.get('depth')).toBe('4');
+    expect(params.get('max_urls')).toBe('1000');
+    expect(params.get('crawl_timeout')).toBe('3600');
+    expect(params.get('crawl_max_concurrent_snapshots')).toBe('2');
+    expect(params.get('permissions')).toBe('private');
+    expect(params.get('persona')).toBe('Default');
+    expect(add.href.includes(archivebox.key)).toBe(false);
+    expect((await readSnapshots(harness.storagePage)).find(item => item.url === url)?.depth).toBe(0);
+  } finally {
+    await closeHarness(harness);
+    await new Promise<void>(resolve => source.server.close(() => resolve()));
+  }
+});
+
 test('popup fits mobile viewports without horizontal overflow', async () => {
   const server = await startFixtureServer();
   const harness = await launchHarness();
@@ -1714,7 +1765,12 @@ test('popup fits mobile viewports without horizontal overflow', async () => {
     for (const width of [320, 375, 390, 430, 560, 800]) {
       await popupPage.setViewportSize({ width, height: 900 });
       for (const menuOpen of [false, true]) {
-        if (menuOpen) await popupPage.locator('.archivebox-overlay__crawl-button').click();
+        if (menuOpen) {
+          await popupPage.locator('.archivebox-overlay__crawl-button').click();
+          const domain = popupPage.getByRole('menuitem', { name: 'Crawl entire domain' });
+          await expect(domain).toBeInViewport({ ratio: 1 });
+          await expect(domain).toBeDisabled();
+        }
         const result = await popupPage.evaluate(() => ({
           width: document.querySelector('.archivebox-overlay')!.getBoundingClientRect().width,
           scrollWidth: document.documentElement.scrollWidth,

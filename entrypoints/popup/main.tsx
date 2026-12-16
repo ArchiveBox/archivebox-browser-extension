@@ -1,9 +1,9 @@
 import { defaultServers, requireServer } from '@/src/lib/server_registry';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
-import { Sparkles, LoaderCircle, Check, X, Trash2, Eye, Settings } from 'lucide-react';
+import { Sparkles, LoaderCircle, Check, X, Trash2, Eye, Settings, ExternalLink } from 'lucide-react';
 import { TagChip, TagInputChip, TagList } from '@/src/components/Tags';
-import { archiveBoxServerUrlMatches, findSubmittedSnapshot, getServerPersonas, hasServerHostPermission, removeFromArchiveBox, requestServerHostPermission, syncArchiveBoxSnapshotTags } from '@/src/lib/archivebox';
+import { archiveBoxDomainCrawlUrl, archiveBoxServerUrlMatches, findSubmittedSnapshot, getServerPersonas, hasServerHostPermission, removeFromArchiveBox, requestServerHostPermission, syncArchiveBoxSnapshotTags } from '@/src/lib/archivebox';
 import { archiveableTabPage } from '@/src/lib/archiveboxUrlExclusions';
 import { ensureArtifactSnapshotId, uploadSnapshotCaptureArtifactsToArchiveBox } from '@/src/lib/archiveboxArtifacts';
 import { mhtmlUnsupportedMessage, singleFileCompanion, supportsMhtmlCapture } from '@/src/lib/browserCapabilities';
@@ -1144,7 +1144,8 @@ function ArchiveBoxOverlay() {
             className="archivebox-overlay__crawl-button"
             title={currentDepthLabel}
             aria-label={crawlButtonLabel}
-            onClick={() => setCrawlMenuOpen((open) => !open)}
+            aria-expanded={crawlMenuOpen}
+            onClick={() => { setPersonaMenuOpen(false); setCrawlMenuOpen((open) => !open); }}
           >
             <span className="archivebox-overlay__crawl-label">{crawlButtonLabel}</span>
             <span className="archivebox-overlay__crawl-label--compact" aria-hidden="true">{t("Crawl")}{depth > 0 ? `: ${depth}` : ''}</span>
@@ -1161,13 +1162,25 @@ function ArchiveBoxOverlay() {
                   {option.label}
                 </button>
               ))}
+              <button
+                type="button"
+                role="menuitem"
+                disabled={!server || !pageUrl}
+                onClick={() => {
+                  setCrawlMenuOpen(false);
+                  const url = archiveBoxDomainCrawlUrl(destination().server, pageUrl, selectedPersona);
+                  void browser.tabs.create({ url }).catch(showPageError);
+                }}
+              >
+                {t("Crawl entire domain")} <ExternalLink size={13} aria-hidden="true" />
+              </button>
             </div>
           )}
         </div>
           <div className="archivebox-overlay__persona">
             <button aria-label={t("Persona")} title={selectedPersona} aria-expanded={personaMenuOpen}
               disabled={!server || !snapshot || personasLoading || changingPersona}
-              onClick={() => setPersonaMenuOpen(open => !open)}><span>👤</span><span className="archivebox-overlay__persona-name">{selectedPersona}</span><span>▾</span></button>
+              onClick={() => { setCrawlMenuOpen(false); setPersonaMenuOpen(open => !open); }}><span>👤</span><span className="archivebox-overlay__persona-name">{selectedPersona}</span><span>▾</span></button>
             {personaMenuOpen && <div className="archivebox-overlay__persona-menu" role="menu">
               {[...new Set(['Default', selectedPersona, ...serverPersonas.map(item => item.name)])].map(name => (
                 <button role="menuitem" key={name} data-persona={name} onClick={() => void changePersona(name)}>{name}</button>
