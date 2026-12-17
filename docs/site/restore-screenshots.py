@@ -46,10 +46,13 @@ def validate(destination, run=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("destination", type=Path)
+    parser.add_argument("--revision", help="Require this capture commit for store uploads")
     args = parser.parse_args()
     args.destination.mkdir(parents=True, exist_ok=True)
     if os.environ.get("GH_TOKEN"):
         for run in artifacts.runs(REPO, "screenshots.yml", BRANCH):
+            if args.revision and run["head_sha"] != args.revision:
+                continue
             if "site-screenshots" not in artifacts.names(REPO, run):
                 continue
             artifacts.download(REPO, run, "site-screenshots", args.destination)
@@ -60,6 +63,8 @@ def main():
             return
     raw = artifacts.fetch(BASE, MANIFEST)
     manifest = json.loads(raw)
+    if args.revision and manifest["revision"] != args.revision:
+        raise ValueError(f"No validated gallery for {args.revision}")
     names = [
         image["file"]
         for capture in manifest["screenshots"]

@@ -2,6 +2,7 @@
 import { expect } from '@playwright/test';
 import { launchExtension } from '../tests/helpers/extension.ts';
 import { withArchiveBox } from '../tests/helpers/archivebox.ts';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -43,7 +44,9 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
     if (id.startsWith('popup')) await page.locator('.archivebox-overlay').screenshot({ path: path.join(staging, file), animations: 'disabled' });
     else await page.screenshot({ path: path.join(staging, file), fullPage: true, animations: 'disabled' });
     const png = await readFile(path.join(staging, file));
-    entry.images.push({ ...size, file, imageWidth: png.readUInt32BE(16), imageHeight: png.readUInt32BE(20) });
+    // Pages can serve an older PNG during a deploy even when the dimensions match.
+    const sha256 = createHash('sha256').update(png).digest('hex');
+    entry.images.push({ ...size, file, sha256, imageWidth: png.readUInt32BE(16), imageHeight: png.readUInt32BE(20) });
   }
   if (popupScreen) { await popupScreen.send('Emulation.clearDeviceMetricsOverride'); await popupScreen.send('Emulation.setTouchEmulationEnabled', { enabled: false }); await popupScreen.detach(); }
   const existing = screenshots.findIndex(item => item.id === id);

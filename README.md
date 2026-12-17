@@ -276,6 +276,10 @@ authorized manual **Release browser extension** run on main with `publish_stores
 enabled (false by default) and the exact version-tagged `tested_sha`. The workflow
 checks successful full CI, the version tag, and package hashes before submission.
 Automatic runs retain the downloadable packages without submitting to stores.
+**Capture extension screenshots** produces the `store-screenshots` artifact.
+Upload the numbered Chrome and Edge PNGs through their publisher dashboards.
+After a successful Firefox submission, CI syncs the tagged revision’s gallery
+images and localized captions to Firefox Add-ons.
 
 ## Toolbar right-click menu
 

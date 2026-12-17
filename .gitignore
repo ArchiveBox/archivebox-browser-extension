@@ -10,3 +10,10 @@ test-results/
 tmp/chrome_profile/
 tmp/chrome-mv3-playwright/
 tmp/screenshot-capture-failure/
+/docs/chrome/*.png
+/docs/edge/*.png
+/docs/firefox/*.png
+/docs/safari/*.png
+/docs/shared/*.png
+!/docs/*/archivebox-logo-300.png
+!/docs/edge/*-promotional-tile-graphic-*.png

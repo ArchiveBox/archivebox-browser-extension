@@ -52,10 +52,45 @@
   },
   "reviewerNotes": "Save and manage local URLs without an account. To test server archiving, configure an ArchiveBox server URL and API key. Optional cookies and browser settings go only to the server the user configures. Setup: https://extension.archivebox.io/",
   "screenshots": [
-    "popup-ui.png",
-    "saved-urls.png",
-    "authentication-profiles.png",
-    "bulk-import-urls.png",
-    "export-menu.png"
+    {
+      "feature": "saved-urls",
+      "caption": {
+        "en-US": "Search and organize saved URLs",
+        "es-ES": "Busca y organiza URL guardadas",
+        "zh-CN": "搜索和整理已保存的网址"
+      }
+    },
+    {
+      "feature": "edit-tags",
+      "caption": {
+        "en-US": "Edit tags on saved URLs",
+        "es-ES": "Edita las etiquetas de las URL guardadas",
+        "zh-CN": "编辑已保存网址的标签"
+      }
+    },
+    {
+      "feature": "cookies",
+      "caption": {
+        "en-US": "Authentication profiles",
+        "es-ES": "Perfiles de autenticación",
+        "zh-CN": "身份验证配置"
+      }
+    },
+    {
+      "feature": "import-bookmarks",
+      "caption": {
+        "en-US": "Bulk import bookmarks",
+        "es-ES": "Importa marcadores en bloque",
+        "zh-CN": "批量导入书签"
+      }
+    },
+    {
+      "feature": "export-menu",
+      "caption": {
+        "en-US": "Export saved URLs and captures",
+        "es-ES": "Exporta URL y capturas guardadas",
+        "zh-CN": "导出已保存的网址和网页副本"
+      }
+    }
   ]
 }

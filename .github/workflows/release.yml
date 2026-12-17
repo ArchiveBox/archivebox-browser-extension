@@ -352,6 +352,30 @@ jobs:
       - if: steps.submit.outcome != 'success'
         run: exit 1
 
+  # Keep metadata separate so a failed preview upload can be rerun without
+  # resubmitting an already accepted Firefox package. Chrome and Edge only
+  # accept listing images through their publisher dashboards.
+  firefox_screenshots:
+    needs: [package, firefox]
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v7
+      - name: Restore validated gallery for the submitted version
+        run: uv run --no-project python docs/site/restore-screenshots.py docs/site/screenshots --revision "$RELEASE_SHA"
+        env:
+          RELEASE_SHA: ${{ needs.package.outputs.release_sha }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Update Firefox screenshots and localized captions
+        run: uv run scripts/submit-firefox-screenshots.py docs/site/screenshots --publish
+        env:
+          FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
+          FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
+
   edge:
     if: github.event_name == 'workflow_dispatch' && inputs.publish_stores
     needs: package

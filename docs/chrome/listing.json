@@ -52,10 +52,10 @@
   },
   "reviewerNotes": "Save and manage local URLs without an account. To test server archiving, configure an ArchiveBox server URL and API key. Optional cookies and browser settings go only to the server the user configures. Setup: https://extension.archivebox.io/",
   "screenshots": [
-    "popup-ui-1280x800.png",
-    "saved-urls-1280x800.png",
-    "server-configuration-1280x800.png",
-    "bulk-import-urls-1280x800.png",
-    "authentication-profiles-1280x800.png"
+    "popup",
+    "saved-urls",
+    "configuration",
+    "import-bookmarks",
+    "cookies"
   ]
 }
