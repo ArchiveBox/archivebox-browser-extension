@@ -151,3 +151,28 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
     await harness.close();
   }
 });
+
+test('first install offers local and remote setup at phone and desktop widths', async () => {
+  const harness = await launchExtension();
+  try {
+    const setup = () => harness.context.pages().find(p => p.url().endsWith('/options.html?setup'));
+    await expect.poll(() => setup()?.url()).toBe(`chrome-extension://${harness.id}/options.html?setup`);
+    const page = setup()!;
+    for (const width of [375, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect(page.getByRole('heading', { name: 'Where do you want your data to live?' })).toBeVisible();
+      await expect(page.locator('.setup-cards strong')).toHaveText([
+        'This browser', 'Remote server', 'iOS', 'Android', 'Mac', 'Windows', 'Linux', 'Docker',
+      ]);
+      await expectPageFits(page);
+      await page.getByRole('button', { name: /This browser/ }).click();
+      await expect(page.getByLabel('Administrator password')).toBeVisible();
+      await expectPageFits(page);
+      await page.getByRole('button', { name: 'Back' }).click();
+    }
+    await page.getByRole('link', { name: /Remote server/ }).click();
+    await expect(page.getByLabel('ArchiveBox Server URL', { exact: true })).toBeVisible();
+  } finally {
+    await harness.close();
+  }
+});

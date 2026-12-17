@@ -1,3 +1,4 @@
+import { localServer, serverFetch } from './localServer';
 import { getConfig, getPersonas } from './storage';
 import { resolvePersona } from './personaSelection';
 import { getSnapshot, updateSnapshot, updateSnapshots } from './models';
@@ -77,6 +78,7 @@ function serverBaseUrl(serverUrl: string): string {
 }
 
 function serverUrlError(message: string, serverUrl: string): Error {
+  if (serverUrl === localServer) return new Error(message);
   const alternate = new URL(serverUrl);
   alternate.hostname = ['localhost', 'api.localhost'].includes(alternate.hostname) ? 'api.archivebox.localhost' : alternate.hostname.startsWith('api.') ? alternate.hostname.slice(4) : `api.${alternate.hostname}`;
   return new Error(`${message}. ${t("If your ArchiveBox uses the other security mode, try $1", alternate.origin)}`);
@@ -87,7 +89,7 @@ export async function fetchWithTimeout(input: RequestInfo | URL, init: RequestIn
   const controller = new AbortController();
   const timeout = globalThis.setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await serverFetch(input, { ...init, signal: controller.signal });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {
       throw serverUrlError(t("Server request timed out after $1 seconds", Math.round(timeoutMs / 1000)), serverUrl);
@@ -112,6 +114,7 @@ function serverHostPermissionPattern(serverUrl: string): string {
 
 export async function requestServerHostPermission(serverUrl: string): Promise<void> {
   requireHttpServerUrl(serverUrl);
+  if (new URL(serverUrl).origin === localServer) return;
   const origins = [serverHostPermissionPattern(serverUrl)];
   const granted = await browser.permissions.request({ origins }).catch(() => false);
   if (!granted && await browser.permissions.contains({ origins }).catch(() => false)) return;
@@ -122,6 +125,7 @@ export async function requestServerHostPermission(serverUrl: string): Promise<vo
 
 export async function hasServerHostPermission(serverUrl: string): Promise<boolean> {
   requireHttpServerUrl(serverUrl);
+  if (new URL(serverUrl).origin === localServer) return true;
   return browser.permissions.contains({ origins: [serverHostPermissionPattern(serverUrl)] }).catch(() => false);
 }
 
@@ -327,7 +331,7 @@ export async function getServerPersonas(server: ServerConfiguration): Promise<Ar
   await ensureServerHostPermission(server.server);
   const items: Array<{ id: string; name: string }> = [];
   while (true) {
-    const response = await fetch(`${serverBaseUrl(server.server)}/api/v1/personas/personas?offset=${items.length}`, {
+    const response = await serverFetch(`${serverBaseUrl(server.server)}/api/v1/personas/personas?offset=${items.length}`, {
       headers: apiHeaders(server.token), redirect: 'error', credentials: 'include',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -349,7 +353,7 @@ export async function syncArchiveBoxSnapshotMetadata(server: ServerConfiguration
 
   await ensureServerHostPermission(archiveboxServerUrl);
 
-  const response = await fetch(`${archiveboxServerUrl}/api/v1/core/snapshots`, {
+  const response = await serverFetch(`${archiveboxServerUrl}/api/v1/core/snapshots`, {
     headers: apiHeaders(token),
     method: 'POST',
     credentials: 'include',
@@ -379,14 +383,14 @@ export async function removeFromArchiveBox(server: ServerConfiguration, snapshot
 
   let response: Response;
   if (copy.crawl_id) {
-    response = await fetch(`${archiveboxServerUrl}/api/v1/crawls/crawl/${encodeURIComponent(copy.crawl_id)}`, {
+    response = await serverFetch(`${archiveboxServerUrl}/api/v1/crawls/crawl/${encodeURIComponent(copy.crawl_id)}`, {
       headers: apiHeaders(server.token), method: 'DELETE', redirect: 'error', credentials: 'include', mode: 'cors',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     const data = await response.json() as { success: boolean; crawl_id: string };
     if (data.success !== true || data.crawl_id !== copy.crawl_id) throw new Error('Server did not confirm removal.');
   } else if (copy.snapshot_id) {
-    const snapshotResponse = await fetch(`${archiveboxServerUrl}/api/v1/core/snapshot/${encodeURIComponent(copy.snapshot_id)}?with_archiveresults=false`, {
+    const snapshotResponse = await serverFetch(`${archiveboxServerUrl}/api/v1/core/snapshot/${encodeURIComponent(copy.snapshot_id)}?with_archiveresults=false`, {
       headers: apiHeaders(server.token), credentials: 'include', redirect: 'error', mode: 'cors', cache: 'no-store',
     });
     if (!snapshotResponse.ok) throw new Error(`HTTP ${snapshotResponse.status}: ${snapshotResponse.statusText}`);
@@ -394,7 +398,7 @@ export async function removeFromArchiveBox(server: ServerConfiguration, snapshot
     if (remote.id?.replaceAll('-', '') !== copy.snapshot_id.replaceAll('-', '') || remote.url !== snapshot.url) {
       throw new Error('Server snapshot ownership could not be confirmed.');
     }
-    response = await fetch(`${archiveboxServerUrl}/api/v1/core/snapshot/${encodeURIComponent(copy.snapshot_id)}`, {
+    response = await serverFetch(`${archiveboxServerUrl}/api/v1/core/snapshot/${encodeURIComponent(copy.snapshot_id)}`, {
       headers: apiHeaders(server.token), method: 'DELETE', redirect: 'error', credentials: 'include', mode: 'cors',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
@@ -477,7 +481,7 @@ export async function uploadSnapshotArchiveResultFiles(server: ServerConfigurati
 
   let lastError = '';
   for (let attempt = 1; attempt <= archiveResultCreateMaxAttempts; attempt += 1) {
-    const response = await fetch(`${archiveboxServerUrl}/api/v1/core/archiveresults`, {
+    const response = await serverFetch(`${archiveboxServerUrl}/api/v1/core/archiveresults`, {
       headers: apiAuthHeaders(token),
       method: 'POST',
       credentials: 'include',
@@ -537,7 +541,7 @@ export async function addFilesToSnapshotArchiveResult(server: ServerConfiguratio
     body.append('mime_types', mimeType);
   }
 
-  const response = await fetch(`${archiveboxServerUrl}/api/v1/core/archiveresult/${archiveResultId}`, {
+  const response = await serverFetch(`${archiveboxServerUrl}/api/v1/core/archiveresult/${archiveResultId}`, {
     headers: apiAuthHeaders(token),
     method: 'PATCH',
     credentials: 'include',
@@ -604,7 +608,7 @@ export async function addFileToSnapshotArchiveResultChunked(server: ServerConfig
       }));
     }
 
-    const response = await fetch(`${archiveboxServerUrl}/api/v1/core/archiveresult/${archiveResultId}`, {
+    const response = await serverFetch(`${archiveboxServerUrl}/api/v1/core/archiveresult/${archiveResultId}`, {
       headers: apiAuthHeaders(token),
       method: 'PATCH',
       credentials: 'include',
@@ -630,7 +634,7 @@ async function postArchiveBoxApi(server: ServerConfiguration, path: string, body
   }
   await ensureServerHostPermission(archiveboxServerUrl);
 
-  const response = await fetch(`${archiveboxServerUrl}${path}`, {
+  const response = await serverFetch(`${archiveboxServerUrl}${path}`, {
     headers: apiHeaders(token),
     method: 'POST',
     credentials: 'include',
@@ -671,7 +675,8 @@ export async function syncArchiveBoxSnapshotTags(server: ServerConfiguration,
 export async function testServerUrl(serverUrl: string): Promise<void> {
   const server = serverBaseUrl(serverUrl);
   await ensureServerHostPermission(server);
-  let response = await fetchWithTimeout(`${server}/api/`, { method: 'GET', mode: 'cors' });
+  const endpoint = server === localServer ? '/api/v1/openapi.json' : '/api/';
+  let response = await fetchWithTimeout(`${server}${endpoint}`, { method: 'GET', mode: 'cors' });
   if (response.ok) return;
   if (response.status === 404) {
     response = await fetchWithTimeout(server, { method: 'GET', mode: 'cors' });

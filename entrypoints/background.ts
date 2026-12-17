@@ -928,7 +928,10 @@ export default defineBackground(() => {
   configureLocalRetention();
   refreshUiLanguage().catch(() => undefined);
   refreshServerUsername().catch(() => undefined);
-  browser.runtime.onInstalled.addListener(() => {
+  browser.runtime.onInstalled.addListener(({reason}) => {
+    if (reason === 'install') void getConfig().then(config => {
+      if (!config.servers.length) return browser.tabs.create({url: browser.runtime.getURL('/options.html') + '?setup'});
+    });
     void refreshUiLanguage().then(rebuildActionMenus).catch(() => undefined);
   });
   browser.runtime.onStartup.addListener(() => {

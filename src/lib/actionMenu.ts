@@ -1,3 +1,4 @@
+import { localServer } from './localServer';
 import { actionMenuItems, isClickedPageTab, menuAction, pageSaveId } from './actionMenuItems';
 import { siteCookieSource, siteHostname, siteRulePatch } from './siteRules';
 import { normalizeCookie } from './cookies';
@@ -121,6 +122,7 @@ export async function handleActionMenu(
       const config = await getConfig();
       const server = activeServer(config) || defaultServers(config)[0];
       if (!server?.server) return openOptions('Configuration', { menu_status: t('Configure an ArchiveBox server first.') });
+      if (server.server === localServer) return openOptions('Configuration');
       await browser.tabs.create({ url: new URL('admin/', server.server.replace(/\/?$/, '/')).href });
       return;
     }

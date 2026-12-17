@@ -1,5 +1,6 @@
 import { defineConfig } from 'wxt';
 import path from 'node:path';
+import { build } from 'esbuild';
 import { version } from './package.json';
 
 // const chromeProfile = './tmp/chrome_profile';
@@ -38,7 +39,15 @@ export default defineConfig({
     // database (src/lib/sqlite.ts loads it by runtime URL instead). It goes in
     // assets/ because the iOS/macOS app bundles that folder whole, while
     // root-level files must each be listed in its Xcode project.
-    'build:publicAssets': (_wxt, files) => {
+    'build:publicAssets': async (_wxt, files) => {
+      // Keep the VM entirely out of the popup and background bundles.
+      const worker = path.resolve('.wxt/unkernel.js');
+      await build({ entryPoints: ['src/options/localServer.mjs'], bundle: true, outfile: worker,
+        platform: 'browser', format: 'esm', loader: { '.sh': 'text' }, charset: 'ascii' });
+      files.push({ absoluteSrc: worker, relativeDest: 'assets/unkernel.js' });
+      for (const name of ['dist/unkernel.wasm', 'LICENSE', 'LICENSE-MIT', 'THIRD-PARTY.md']) {
+        files.push({ absoluteSrc: path.resolve('node_modules/unkernel', name), relativeDest: 'assets/' + path.basename(name) });
+      }
       files.push({ absoluteSrc: path.resolve('node_modules/@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm'), relativeDest: 'assets/wa-sqlite-async.wasm' });
     },
     'build:manifestGenerated': (wxt, manifest) => {

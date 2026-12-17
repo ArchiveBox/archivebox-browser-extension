@@ -1,3 +1,4 @@
+import { serverFetch } from './localServer';
 import { formatCookiesAsNetscape } from './cookies';
 import { t } from './i18n';
 import { hasServerHostPermission } from './archivebox';
@@ -121,7 +122,7 @@ export async function syncPersonaToArchiveBox(server: ServerConfiguration, perso
   const payload = await buildPersonaSyncPayload(persona, includeIndexedDB);
   if (includeIndexedDB && !payload.auth_json.origins?.length) return { success: true };
 
-  const response = await fetch(`${serverUrl}/api/v1/personas/sync`, {
+  const response = await serverFetch(`${serverUrl}/api/v1/personas/sync`, {
     method: 'POST',
     headers: apiHeaders(server.token),
     credentials: 'include',

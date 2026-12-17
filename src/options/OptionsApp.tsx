@@ -1,3 +1,5 @@
+import { SetupGuide } from './SetupGuide';
+import { localServer } from '@/src/lib/localServer';
 import { activeServer, requireServer } from '@/src/lib/server_registry';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -786,6 +788,7 @@ export default function OptionsApp() {
   if (singleFileSnapshotId) {
     return <SingleFileViewer snapshot_id={singleFileSnapshotId} />;
   }
+  if (params.has("setup")) return <SetupGuide />;
   return <OptionsMain />;
 }
 
@@ -1955,7 +1958,7 @@ function OptionsMain() {
       if (receipt.legacy) throw new Error(t('ArchiveBox did not confirm the history crawl.'));
       const crawlId = receipt.crawl_id;
       const serverBase = new URL(server.server).href.replace(/\/$/, '');
-      if (/^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(crawlId)) {
+      if (serverBase !== localServer && /^(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/i.test(crawlId)) {
         setHistoryCrawl({ id: crawlId, url: `${serverBase}/admin/crawls/crawl/${crawlId}/change/` });
       }
       const confirmed = new Set(receipt.queued_urls);
@@ -2312,7 +2315,7 @@ function OptionsMain() {
                             </div>
                           </div>
                           <div className="saved-url-links">
-                            {(server?.server || '') && <a href={`${(server?.server || '')}/archive/${snapshot.url}`} target="_blank" rel="noopener noreferrer">{t("ArchiveBox")}</a>}
+                            {server?.server && server.server !== localServer && <a href={`${(server?.server || '')}/archive/${snapshot.url}`} target="_blank" rel="noopener noreferrer">{t("ArchiveBox")}</a>}
                             <a href={`https://web.archive.org/web/${snapshot.url}`} target="_blank" rel="noopener noreferrer">{t("Archive.org ↗")}</a>
                           </div>
                         </td>
@@ -2383,10 +2386,12 @@ function OptionsMain() {
           {import.meta.env.BROWSER === 'safari' && (
             <p className="help-text">The extension uses the ArchiveBox app server registry until you save a connection here. Cookie sync permissions are configured separately for each server.</p>
           )}
+          <a href="options.html?setup">Set up ArchiveBox</a>
+          {archiveboxServerBaseUrl === localServer && <a href="options.html?setup#Local" target="_blank" rel="noreferrer">Open local server</a>}
           <Field label={t("ArchiveBox Server URL")}>
             <input aria-label={t("ArchiveBox Server URL")} disabled={savingServer} value={serverDraft ?? server?.server ?? ''} onChange={(event) => setServerDraft(event.currentTarget.value)} onBlur={async () => { if (serverDraft !== null) { await saveServer({ server: serverDraft }); setServerDraft(null); } }} placeholder={t("http://localhost:5797 or https://archivebox.example.com")} />
-            <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin`, '_blank')}>{t("Admin")}</button>
-            <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin/login/`, '_blank')}>{t("Login")}</button>
+            {archiveboxServerBaseUrl !== localServer && <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin`, '_blank')}>{t("Admin")}</button>}
+            {archiveboxServerBaseUrl !== localServer && <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin/login/`, '_blank')}>{t("Login")}</button>}
             <button disabled={!archiveboxServerUrlIsValid} onClick={testServer}>{t("Test")}</button>
             <StatusBadge status={serverStatus} />
           </Field>
@@ -2395,7 +2400,7 @@ function OptionsMain() {
           </p>
           <Field label={t("API Key")}>
             <input aria-label={t("API Key")} type="password" disabled={savingServer || !server} value={tokenDraft ?? server?.token ?? ''} onChange={(event) => setTokenDraft(event.currentTarget.value)} onBlur={async () => { if (tokenDraft !== null) { await saveServer({ token: tokenDraft.trim() }); setTokenDraft(null); } }} placeholder="... abcexamplekey1234 ..." />
-            <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin/api/apitoken/add/`, '_blank')}>{t("Generate")}</button>
+            {archiveboxServerBaseUrl !== localServer && <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin/api/apitoken/add/`, '_blank')}>{t("Generate")}</button>}
             <button disabled={!archiveboxServerUrlIsValid} onClick={testApiKeyValue}>{t("Test")}</button>
             <StatusBadge status={apiStatus} />
           </Field>
@@ -2563,7 +2568,7 @@ function OptionsMain() {
                 <span className="persona-sync-time" role="status"><Clock3 size={13} aria-hidden="true" />{sameServer && syncState?.last_synced_at
                     ? <span>{t('Last synced')} <time dateTime={syncState.last_synced_at} title={new Date(syncState.last_synced_at).toLocaleString()}>{new Date(syncState.last_synced_at).toLocaleTimeString()}</time></span>
                     : t('Never synced')}</span>
-                {persona.remote_personas?.[server_id]?.url && <a className="persona-sync-link persona-sync-link--synced" href={persona.remote_personas[server_id]!.url} target="_blank" rel="noopener noreferrer" title={t('Open ArchiveBox persona')} aria-label={t('Open ArchiveBox persona')}><ExternalLink size={14} aria-hidden="true" /></a>}
+                {archiveboxServerBaseUrl !== localServer && persona.remote_personas?.[server_id]?.url && <a className="persona-sync-link persona-sync-link--synced" href={persona.remote_personas[server_id]!.url} target="_blank" rel="noopener noreferrer" title={t('Open ArchiveBox persona')} aria-label={t('Open ArchiveBox persona')}><ExternalLink size={14} aria-hidden="true" /></a>}
                 <button aria-label={t('Sync now')} disabled={!server?.token || syncing} onClick={() => syncPersona(persona)}><RefreshCw size={14} className={syncing || (autoSync && syncState?.pending) ? 'is-spinning' : ''} aria-hidden="true" />{syncing ? t('Syncing…') : t('Sync now')}</button>
               </div>
               {syncState && !sameServer && <p role="status" className="status warning">{t('Cookie sync paused: sync this profile to the new server manually.')}</p>}

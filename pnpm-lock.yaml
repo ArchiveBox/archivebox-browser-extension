@@ -11,6 +11,9 @@ importers:
       '@journeyapps/wa-sqlite':
         specifier: 2.0.8
         version: 2.0.8
+      '@noble/hashes':
+        specifier: 2.0.1
+        version: 2.0.1
       '@wxt-dev/i18n':
         specifier: ^0.2.8
         version: 0.2.8(wxt@0.21.4(esbuild@0.28.2)(rolldown@1.2.15)(typescript@7.0.2)(vite@8.3.5(@types/node@25.7.0)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)))
@@ -38,6 +41,9 @@ importers:
       tldts:
         specifier: ^7.4.19
         version: 7.4.19
+      unkernel:
+        specifier: 0.3.0-261202-b033dc7
+        version: 0.3.0-261202-b033dc7
     devDependencies:
       '@playwright/test':
         specifier: ^1.64.1
@@ -578,6 +584,10 @@ packages:
 
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
+
+  '@noble/hashes@2.0.1':
+    resolution: {integrity: sha512-XlOlEbQcE9fmuXxrVTXCTlG2nlRXa9Rj3rr5Ue/+tX+nmkgbX720YHh0VR3hBF9xDvwnb8D2shVGOwNx+ulArw==}
+    engines: {node: '>= 20.19.0'}
 
   '@oxc-project/types@0.155.0':
     resolution: {integrity: sha512-SeE8JPwW1xs1tHeNycjUtUBdhorRa8o4jlvjwk49R7/Z291i+4DQa7JJIgOm/TaYQZx+QrPQbVJ/9c8dMIZN8Q==}
@@ -1525,6 +1535,11 @@ packages:
       rolldown:
         optional: true
 
+  unkernel@0.3.0-261202-b033dc7:
+    resolution: {integrity: sha512-j09cYr6iNkv9sNRKbfXKmZx1JFe2E8VY4rOPB8pMw1zOg/vAIl6Mm51CRRfqr+xyhFYkZ8x6CuEvJQmzO9kfaw==}
+    engines: {node: '>=24'}
+    hasBin: true
+
   unplugin-utils@0.3.2:
     resolution: {integrity: sha512-xVToRh2CTmLk2HnEG7ac4rl1MJTT3RFkpS8B++/SnB0kXvuaavD+n3m/vrzyWQOdJNSZQACnbz01pnppbwV5BA==}
     engines: {node: '>=20.19.0'}
@@ -1927,6 +1942,8 @@ snapshots:
     dependencies:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
+
+  '@noble/hashes@2.0.1': {}
 
   '@oxc-project/types@0.155.0': {}
 
@@ -2699,6 +2716,8 @@ snapshots:
       - unloader
       - vite
       - webpack
+
+  unkernel@0.3.0-261202-b033dc7: {}
 
   unplugin-utils@0.3.2:
     dependencies:

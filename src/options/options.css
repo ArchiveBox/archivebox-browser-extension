@@ -2170,3 +2170,31 @@ code {
 @media (prefers-reduced-motion: reduce) {
   .config-card input.config-switch, .config-card input.config-switch::after { transition: none; }
 }
+
+.setup-guide {
+  margin: 0 auto;
+  padding: clamp(14px, 4vw, 32px);
+  max-width: 540px;
+  font-size: 16px;
+  line-height: 1.4;
+}
+.setup-guide h1 { font-size: 1.65em; line-height: 1.15; }
+.setup-guide h2 { font-size: 1.05em; margin-top: 24px; }
+.setup-spec { display: flex; gap: 6px; align-items: center; color: var(--ab-ink-3); font-size: 13px; margin-block: 6px; }
+.setup-spec svg { flex-shrink: 0; }
+.setup-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.setup-cards :is(button, a) {
+  display: flex; flex-direction: column; justify-content: start; align-items: center; gap: 8px;
+  color: var(--ab-ink-3); font: inherit; font-size: 14px; white-space: normal; text-align: center;
+  background: #b33c6614; padding: 18px 10px; border: 1px solid #b33c663d; border-radius: 16px;
+  cursor: pointer; text-decoration: none;
+}
+.setup-cards strong { color: var(--ab-ink); font-size: 16px; }
+.setup-cards svg { color: #b33c66; width: 36px; height: 36px; }
+.setup-cards span { color: #a12e58; background: #b33c661a; border-radius: 20px; font-size: 12px; font-weight: 600; padding: 3px 9px; }
+.setup-cards.platforms a { padding: 12px; background: #b33c6609; }
+.setup-cards.platforms svg { width: 25px; height: 25px; }
+.setup-cards :is(button, a):hover { background: #b33c6620; }
+.setup-guide form label { display: grid; gap: 6px; margin-block: 16px; }
+.setup-guide form input { min-width: 0; padding: 10px; }
+.setup-guide form button { cursor: pointer; padding: 10px 16px; margin-right: 8px; }

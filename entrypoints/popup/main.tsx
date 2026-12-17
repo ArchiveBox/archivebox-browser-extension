@@ -1,3 +1,4 @@
+import { localServer } from '@/src/lib/localServer';
 import { defaultServers, requireServer } from '@/src/lib/server_registry';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
@@ -1007,6 +1008,7 @@ function ArchiveBoxOverlay() {
     await refresh();
   }
 
+  const canViewOnServer = !deleted && server?.server !== localServer && remoteStatus === 'archived';
   const pageTitle = snapshot?.title || activePage?.title || t("Untitled page");
   const pageUrl = snapshot?.url || activePage?.url || '';
   const pageFavicon = snapshot?.favIconUrl || activePage?.favIconUrl || null;
@@ -1043,7 +1045,7 @@ function ArchiveBoxOverlay() {
     <section className="archivebox-overlay" aria-label={t("ArchiveBox save panel")} aria-busy={deleteBusy}>
       <div className="archivebox-overlay__page">
         <div className="archivebox-overlay__page-heading">
-          <button className="archivebox-overlay__page-link archivebox-overlay__page-title" onClick={!deleted && remoteStatus === 'archived' ? viewRemoteSnapshot : openCurrentSnapshotInOptions} title={!deleted && remoteStatus === 'archived' ? t("View archived copy on server") : t("Show this URL in Saved URLs")}>
+          <button className="archivebox-overlay__page-link archivebox-overlay__page-title" onClick={canViewOnServer ? viewRemoteSnapshot : openCurrentSnapshotInOptions} title={canViewOnServer ? t("View archived copy on server") : t("Show this URL in Saved URLs")}>
             <strong title={pageTitle}>{pageTitle}</strong>
             <span className="archivebox-overlay__page-url">
               <span className="archivebox-overlay__page-link--favicon" aria-hidden="true">
@@ -1165,7 +1167,7 @@ function ArchiveBoxOverlay() {
               <button
                 type="button"
                 role="menuitem"
-                disabled={!server || !pageUrl}
+                disabled={!server || server.server === localServer || !pageUrl}
                 onClick={() => {
                   setCrawlMenuOpen(false);
                   const url = archiveBoxDomainCrawlUrl(destination().server, pageUrl, selectedPersona);
@@ -1261,9 +1263,9 @@ function ArchiveBoxOverlay() {
               <button className="archivebox-overlay__action" onClick={removeRemoteSnapshot} title={t("Remove from ArchiveBox server")}>
                 <Trash2 size={14} aria-hidden="true" />
               </button>
-              <button className="archivebox-overlay__action" onClick={viewRemoteSnapshot} title={t("View archived copy on server")}>
+              {server?.server === localServer ? <span /> : <button className="archivebox-overlay__action" onClick={viewRemoteSnapshot} title={t("View archived copy on server")}>
                 <Eye size={15} aria-hidden="true" />
-              </button>
+              </button>}
             </>
           )}
         </div>
