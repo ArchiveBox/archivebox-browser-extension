@@ -1,0 +1,49 @@
+.github/workflows/release.yml
+  s_cabecdbbff027f::t_b4746db9ef1abd 355-378
+.github/workflows/screenshots.yml
+  s_cabecdbbff027f::t_985c2189f572dd 15-16,116-124
+.gitignore
+  s_cabecdbbff027f::t_ee7db7f674bfd9 13-19
+README.md
+  s_cabecdbbff027f::t_34d841e8408b33 279-282
+docs/chrome/listing.json
+  s_cabecdbbff027f::t_0ecc0ee4294410 55-59
+docs/edge/listing.json
+  s_cabecdbbff027f::t_fced73a7668e60 55-59
+docs/edge/promo-large.html
+  s_cabecdbbff027f::t_102ee5f02874a2 86,97,99-100,113,116
+docs/firefox/listing.json
+  s_cabecdbbff027f::t_33ed0c5a18578d 55-94
+docs/site/restore-screenshots.py
+  s_cabecdbbff027f::t_feffaf85b24911 49,54-55,66-67
+scripts/capture-screenshots.mjs
+  s_cabecdbbff027f::t_793b12c5b07fa0 5,47-49
+scripts/store-screenshots.mjs
+  s_cabecdbbff027f::t_9fbe8d28f6537c 1-46
+scripts/submit-firefox-screenshots.py
+  s_8e36546bbe8b4a::t_b8f1bbca80363f 1-145
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "c7ba1a872480648652c3bf8c2c4000ba851f4d27",
+  "prompts": {},
+  "sessions": {
+    "s_8e36546bbe8b4a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a272eb-850c-7f13-a6c4-6ee8531c7ac4",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cabecdbbff027f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28324-52f0-7873-9264-e1d44a14b469",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
