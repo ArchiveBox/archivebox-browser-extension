@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>ArchiveBox</title>
+<style>
+  * { box-sizing: border-box }
+  body {
+    margin: 0; overflow: hidden; height: 100vh;
+    color: #fff7e9; font-family: Arial, "Liberation Sans", sans-serif;
+    background: radial-gradient(ellipse 57% 115% at 81% 60%, #e96759, transparent 87%),
+                linear-gradient(120deg, #490e2a, #921637 58%, #b02b48);
+  }
+  body::before {
+    content: ""; position: absolute; inset: 0;
+    background: radial-gradient(#ffe4ca47 1.1px, transparent 1.2px) center / 22px 22px;
+    mask-image: linear-gradient(100deg, #0003 32%, black);
+  }
+  header { position: absolute; top: 50%; left: 7%; transform: translateY(-50%); }
+  h1 { margin: 0; font-size: 106px; line-height: 1.02; letter-spacing: -.045em; }
+  p { font-size: 37px; letter-spacing: -.015em; margin: 22px 0 0 4px; color: #ffdecd; }
+  svg { position: absolute; width: 670px; right: 4%; top: 50%; transform: translateY(-50%); overflow: visible; }
+  @media (max-width: 440px) {
+    body { background: radial-gradient(ellipse at 60% 52%, #dc594f, transparent 77%), linear-gradient(120deg,#540c29,#a62240); }
+    body::before { background-size: 14px 14px; }
+    header { top: 220px; left: 0; width: 100%; text-align: center; transform: none; }
+    h1 { font-size: 39px; }
+    p { display: none; }
+    svg { width: 280px; left: 80px; top: 113px; }
+  }
+</style>
+<svg viewBox="0 0 670 560" xmlns="http://www.w3.org/2000/svg" fill="none">
+  <defs>
+    <linearGradient id="paper" x2=".2" y2="1">
+      <stop stop-color="#fffdf6"/><stop offset="1" stop-color="#f9debb"/>
+    </linearGradient>
+    <linearGradient id="lid" x2="0" y2="1">
+      <stop stop-color="#39303a"/><stop offset="1" stop-color="#16121c"/>
+    </linearGradient>
+    <filter id="shadow" x="-50%" width="200%" height="200%">
+      <feDropShadow dy="22" dx="0" stdDeviation="18" flood-color="#450016" flood-opacity=".42"/>
+    </filter>
+    <path id="spark" d="M0-26 Q2-2 24 0 Q2 2 0 26 Q-2 2-24 0 Q-2-2 0-26" fill="#ffe5ad"/>
+    <clipPath id="screen"><rect x="236" y="97" width="225" height="166" rx="11"/></clipPath>
+  </defs>
+  <g stroke="#ffd3ac" stroke-opacity=".32" stroke-width="1.5" transform="rotate(-18 335 280) translate(60 0) scale(.84 1)">
+    <ellipse cx="335" cy="280" rx="440" ry="154"/>
+    <ellipse cx="335" cy="280" rx="470" ry="180" stroke-dasharray="5 10"/>
+    <circle cx="-105" cy="280" r="6" fill="#ffdaa6"/>
+    <circle cx="675" cy="182" r="7" fill="#ffdaa6"/>
+  </g>
+  <g filter="url(#shadow)">
+    <!-- The open box uses the black lid, handle and label from the extension icon. -->
+    <path d="M152 252 L200 193 Q204 188 216 188 H454 Q466 188 470 193 L518 252Z" fill="#19121e"/>
+    <g transform="rotate(-16 325 275)">
+      <rect x="189" y="119" width="216" height="190" rx="16" fill="#ffb449" stroke="#ffda89" stroke-width="3"/>
+      <path d="M212 151h113m-113 20h72" stroke="#ac4519" stroke-width="9" stroke-linecap="round"/>
+    </g>
+    <g transform="rotate(16 335 256)">
+      <rect x="295" y="105" width="199" height="202" rx="16" fill="#73c8c3" stroke="#b0f8e6" stroke-width="3"/>
+      <path d="M446 105v57l14-10 14 10v-57" fill="#1c696f"/>
+    </g>
+    <g transform="rotate(-5 340 210)">
+      <rect x="231" y="61" width="235" height="208" rx="16" fill="#fffaf0" stroke="#671729" stroke-opacity=".2" stroke-width="3"/>
+      <circle cx="251" cy="80" r="5" fill="#dc514e"/>
+      <circle cx="267" cy="80" r="5" fill="#efb94b"/>
+      <circle cx="283" cy="80" r="5" fill="#5ba282"/>
+      <path d="M305 80h138" stroke="#e6dbcf" stroke-width="10" stroke-linecap="round"/>
+      <image href="../site/screenshots/saved-urls-desktop.png" x="236" y="97" width="225" height="195" preserveAspectRatio="xMidYMin slice" clip-path="url(#screen)"/>
+    </g>
+    <path d="M171 270H499L483 476Q482 491 466 491H204Q188 491 187 476Z" fill="url(#paper)"/>
+    <path d="M174 292H496L494 312H176Z" fill="#a65b33" opacity=".21"/>
+    <rect x="149" y="238" width="372" height="61" rx="11" fill="url(#lid)"/>
+    <path d="M161 240H509" stroke="#554451" stroke-width="4" stroke-linecap="round"/>
+    <rect x="271" y="347" width="128" height="79" rx="7" fill="#201924"/>
+    <path d="M282 355h20v63h-20z" fill="#fff9eb"/>
+    <path d="M265 451H405" stroke="#362630" stroke-width="8" stroke-linecap="round"/>
+  </g>
+  <use href="#spark" x="134" y="102"/>
+  <use href="#spark" transform="translate(548 179) scale(.6)"/>
+  <use href="#spark" transform="translate(555 409) scale(1.2)"/>
+  <use href="#spark" transform="translate(590 378) scale(.4)"/>
+</svg>
+<header><h1>ArchiveBox</h1><p>Preserve pages as you browse</p></header>
+</html>

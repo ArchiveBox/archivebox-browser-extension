@@ -40,6 +40,19 @@ try {
       assert.equal(png[25], 2, 'Store screenshots must be RGB without an alpha channel');
     }
   }
+  // Render both sizes from the same artwork so the browser preview stays
+  // current without putting rendered tiles or screenshot bytes in Git.
+  const artwork = await readFile('docs/chrome/promo.html', 'utf8');
+  const saved = await readFile(path.join(gallery, desktop.get('saved-urls').file));
+  const preview = `data:image/png;base64,${saved.toString('base64')}`;
+  await page.setContent(artwork.replace('../site/screenshots/saved-urls-desktop.png', preview));
+  assert.equal(await page.locator('image').getAttribute('href'), preview);
+  for (const [name, width, height] of [['small', 440, 280], ['marquee', 1400, 560]]) {
+    await page.setViewportSize({ width, height });
+    const file = `${name}-promotional-tile-graphic-${width}x${height}.png`;
+    const png = await page.screenshot({ path: path.join(output, 'chrome', file) });
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20), png[25]], [width, height, 2]);
+  }
   console.log(`Prepared store screenshots for ${manifest.version} (${manifest.revision}) in ${output}`);
 } finally {
   await browser.close();

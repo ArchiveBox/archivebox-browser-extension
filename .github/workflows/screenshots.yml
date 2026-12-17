@@ -14,6 +14,7 @@ on:
       - 'scripts/capture-screenshots.mjs'
       - 'scripts/store-screenshots.mjs'
       - 'docs/*/listing.json'
+      - 'docs/chrome/promo.html'
       - 'scripts/verify-site.mjs'
       - 'docs/site/restore-screenshots.py'
       - '.github/pages/artifacts.py'
