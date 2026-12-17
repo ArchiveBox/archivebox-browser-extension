@@ -1,0 +1,23 @@
+.github/workflows/screenshots.yml
+  s_cabecdbbff027f::t_726e0f9f3b4903 17
+docs/chrome/promo.html
+  s_cabecdbbff027f::t_8d52411d11d6d4 1-84
+scripts/store-screenshots.mjs
+  s_cabecdbbff027f::t_cbf05310d7dda7 43-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7e39fa2f8589c7f6eb420b0cb2d415664cc65fc3",
+  "prompts": {},
+  "sessions": {
+    "s_cabecdbbff027f": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28324-52f0-7873-9264-e1d44a14b469",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
