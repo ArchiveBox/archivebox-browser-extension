@@ -27,6 +27,12 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
     await page.getByRole('button', { name: 'Cookies', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Private', exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Saved URLs', exact: true }).click();
+    // Browser permission prompts belong to the active tab. CDP can report
+    // document.hasFocus() even after another extension tab became active.
+    expect(await page.evaluate(async () => {
+      const api = (globalThis as typeof globalThis & { chrome: typeof browser }).chrome;
+      return (await api.tabs.getCurrent())?.active;
+    })).toBe(true);
     // Real extension storage records exercise long URLs, titles, and tags.
     await page.evaluate(async () => {
       const api = (globalThis as typeof globalThis & { chrome: typeof browser }).chrome;

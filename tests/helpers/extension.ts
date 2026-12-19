@@ -73,6 +73,9 @@ export async function launchExtension(permissions: string[] = [], hostPermission
     await expect(extensions.locator('#devMode')).toHaveJSProperty('checked', true);
     await extensions.close();
     const { id } = await (await browserInstance.newBrowserCDPSession()).send('Extensions.loadUnpacked', { path: extensionPath });
+    // loadUnpacked resolves before onInstalled opens setup. Let that tab
+    // open first so it cannot take focus from the next user action.
+    await expect.poll(() => context.pages().some(page => page.url() === `chrome-extension://${id}/options.html?setup`)).toBe(true);
     return { context, id, profile, close };
   } catch (error) {
     await close();

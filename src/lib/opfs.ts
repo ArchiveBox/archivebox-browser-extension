@@ -274,7 +274,7 @@ export async function appendSnapshotScreenshotParts(
   };
 }
 
-async function readBlobAtPath(path?: string): Promise<Blob | null> {
+async function readBlobAtPath(path?: string, fallbacks: string[] = []): Promise<Blob | null> {
   if (!path) return null;
   const segments = path.split('/');
   const fileName = segments.pop();
@@ -282,8 +282,17 @@ async function readBlobAtPath(path?: string): Promise<Blob | null> {
 
   try {
     const directory = await getDirectory(segments, false);
-    const fileHandle = await directory.getFileHandle(fileName);
-    return await fileHandle.getFile();
+    // A retained snapshot can outlive its entire capture directory. Only
+    // probe alternate names when that directory actually exists.
+    for (const name of [fileName, ...fallbacks]) {
+      try {
+        const fileHandle = await directory.getFileHandle(name);
+        return await fileHandle.getFile();
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error;
+      }
+    }
+    return null;
   } catch {
     return null;
   }
@@ -363,11 +372,8 @@ export async function cropScreenshot(bitmap: ImageBitmap, overlap: number): Prom
 }
 
 export async function readSnapshotScreenshotBlob(screenshot?: SnapshotScreenshot): Promise<Blob | null> {
-  if (!screenshot?.path) return null;
-  const first = await readBlobAtPath(screenshot.path);
-  if (first || !screenshot.path.endsWith('/screenshot.png')) return first;
-  const prefix = screenshot.path.slice(0, -'screenshot.png'.length);
-  return await readBlobAtPath(prefix + 'screenshot.jpg') || readBlobAtPath(prefix + 'screenshot-1.png');
+  const path = screenshot?.path;
+  return readBlobAtPath(path, path?.endsWith('/screenshot.png') ? ['screenshot.jpg', 'screenshot-1.png'] : []);
 }
 
 export async function readSnapshotScreenshotBlobs(screenshot?: SnapshotScreenshot): Promise<{ blobs: Blob[]; hasViewport: boolean }> {
