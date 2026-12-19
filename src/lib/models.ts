@@ -24,7 +24,7 @@ const { core_archiveresult, core_snapshot, core_snapshot_tags, core_tag, remote_
 // over the rows in fixed-size batches. Nothing loads the whole collection.
 
 export {
-  appendSnapshotScreenshotParts, assertLocalCaptureStorageAvailable, composeSnapshotScreenshotBlob,
+  appendSnapshotScreenshotParts, assertLocalCaptureStorageAvailable, composeSnapshotScreenshotBlob, cropScreenshot,
   deleteSnapshotOpfs as deleteSnapshotFiles, readSnapshotMhtmlBlob, readSnapshotOpfsFiles as readSnapshotFiles,
   readSnapshotScreenshotBlob, readSnapshotScreenshotBlobs, readSnapshotSingleFileBlob, snapshotRelativePath,
   writeSnapshotMhtmlBytes, writeSnapshotScreenshot, writeSnapshotScreenshotParts, writeSnapshotSingleFileHtml,

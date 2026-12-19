@@ -165,7 +165,8 @@ async function waitForScrollSettle(): Promise<void> {
 
 async function scrollForScreenshot(x: number, y: number): Promise<ScrollResult> {
   hideScrollbarsForScreenshot();
-  window.scrollTo(x, y);
+  // Smooth scrolling can leave the viewport between tiles when capture starts.
+  window.scrollTo({ left: x, top: y, behavior: 'instant' });
   await waitForScrollSettle();
   return {
     ...pageMetrics(),

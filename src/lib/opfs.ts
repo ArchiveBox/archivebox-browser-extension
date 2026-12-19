@@ -269,7 +269,8 @@ export async function appendSnapshotScreenshotParts(
     parts,
     capturedAt: new Date().toISOString(),
     width: Math.max(existingScreenshot.width, width),
-    height: existingScreenshot.height + height,
+    // The initial visible area is kept separately below the stitched view.
+    height,
   };
 }
 
@@ -353,19 +354,55 @@ export async function writeSnapshotSingleFileHtml(
   };
 }
 
-export async function readSnapshotScreenshotBlob(screenshot?: SnapshotScreenshot): Promise<Blob | null> {
-  return readBlobAtPath(screenshot?.path);
+export async function cropScreenshot(bitmap: ImageBitmap, overlap: number): Promise<Blob> {
+  const canvas = new OffscreenCanvas(bitmap.width, bitmap.height - overlap);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error(t("Unable to prepare screenshot canvas."));
+  context.drawImage(bitmap, 0, -overlap);
+  return canvasToPngBlob(canvas);
 }
 
-export async function readSnapshotScreenshotBlobs(screenshot?: SnapshotScreenshot): Promise<Blob[]> {
-  if (!screenshot?.path) return [];
-  const parts = screenshot.parts?.length ? screenshot.parts : [{ path: screenshot.path }];
-  const blobs: Blob[] = [];
-  for (const part of parts) {
-    const blob = await readBlobAtPath(part.path);
-    if (blob) blobs.push(blob);
+export async function readSnapshotScreenshotBlob(screenshot?: SnapshotScreenshot): Promise<Blob | null> {
+  if (!screenshot?.path) return null;
+  const first = await readBlobAtPath(screenshot.path);
+  if (first || !screenshot.path.endsWith('/screenshot.png')) return first;
+  const prefix = screenshot.path.slice(0, -'screenshot.png'.length);
+  return await readBlobAtPath(prefix + 'screenshot.jpg') || readBlobAtPath(prefix + 'screenshot-1.png');
+}
+
+export async function readSnapshotScreenshotBlobs(screenshot?: SnapshotScreenshot): Promise<{ blobs: Blob[]; hasViewport: boolean }> {
+  if (!screenshot?.path) return { blobs: [], hasViewport: false };
+  const parts = screenshot.parts || [];
+  if (parts.length <= 1) {
+    const blob = await readSnapshotScreenshotBlob(screenshot);
+    return { blobs: blob ? [blob] : [], hasViewport: false };
   }
-  return blobs;
+  const blobs: Blob[] = [];
+  let hasViewport = false;
+  let bottom = 0;
+  for (const part of parts) {
+    let blob = await readBlobAtPath(part.path);
+    if (!blob) continue;
+    // Older captures stored whole viewports. Their saved scroll offsets
+    // let us remove overlap without modifying the original files.
+    if (part.path.endsWith('/screenshot.png') || part.path.endsWith('/screenshot.jpg')) {
+      hasViewport = true;
+    } else if (part.x === 0) {
+      const overlap = bottom - part.y;
+      if (overlap >= part.height) continue;
+      if (overlap > 0) {
+        const bitmap = await createImageBitmap(blob);
+        try {
+          blob = await cropScreenshot(bitmap, overlap);
+        } finally {
+          bitmap.close();
+        }
+      }
+      bottom = part.y + part.height;
+    }
+    blobs.push(blob);
+  }
+  return { blobs, hasViewport };
 }
 
 async function blobToImageBitmap(blob: Blob): Promise<ImageBitmap | HTMLImageElement> {
@@ -425,7 +462,7 @@ export async function composeSnapshotScreenshotBlob(screenshot?: SnapshotScreens
     .map((part, index) => ({ part, blob: blobs[index] }))
     .filter((item): item is { part: SnapshotScreenshotPart; blob: Blob } => Boolean(item.blob));
 
-  if (!available.length) return null;
+  if (!available.length) return readSnapshotScreenshotBlob(screenshot);
   const onlyAvailable = available[0];
   if (
     available.length === 1
@@ -439,7 +476,9 @@ export async function composeSnapshotScreenshotBlob(screenshot?: SnapshotScreens
   }
 
   const width = Math.max(1, Math.floor(screenshot.width));
-  const height = Math.max(1, Math.floor(screenshot.height));
+  // Coordinates already include scroll offsets. Summing heights counts
+  // the initial viewport and the overlapping part of old captures twice.
+  const height = Math.max(1, ...available.map(({ part }) => part.y + part.height));
   const canvas = typeof OffscreenCanvas === 'function'
     ? new OffscreenCanvas(width, height)
     : (() => {

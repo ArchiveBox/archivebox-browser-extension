@@ -1613,6 +1613,29 @@ test('action popup saves MHTML + screenshots without console errors or closing t
     expect((captured.screenshot as { parts: unknown[] }).parts.length).toBeGreaterThan(1);
     await waitForPopupElementsCondition(harness, popup, 'capture finished', '.archivebox-overlay__capture-button--capturing', items => items.length === 0);
 
+    const { height, viewport, y } = await page.evaluate(() => ({
+      height: document.documentElement.scrollHeight, viewport: window.innerHeight, y: window.scrollY,
+    }));
+    expect(y).toBe(0);
+    const screenshot = captured.screenshot as NonNullable<Snapshot['screenshot']>;
+    const parts = screenshot.parts!.slice(1);
+    const scale = parts[0]!.height / viewport;
+    expect(screenshot.height).toBe(Math.round(height * scale));
+    expect(parts.reduce((sum, part) => sum + part.height, 0)).toBe(screenshot.height);
+    expect(parts.at(-1)!.height).toBeLessThan(parts[0]!.height);
+    // Check the actual saved PNGs in the viewer, not just their metadata.
+    const viewer = await harness.context.newPage();
+    await viewer.goto(`chrome-extension://${harness.extensionId}/options.html?screenshot=${captured.id}`);
+    const images = viewer.frameLocator('.screenshot-viewer-frame').locator('img');
+    await expect(images).toHaveCount(parts.length + 1);
+    const heights = await images.evaluateAll(async elements => Promise.all(elements.map(async element => {
+      const image = element as HTMLImageElement;
+      await image.decode();
+      return image.naturalHeight;
+    })));
+    expect(heights.slice(0, -1)).toEqual(parts.map(part => part.height));
+    await viewer.close();
+
     // The page the user was viewing must still be open.
     expect(await pageTargetExists(harness, testPageUrl)).toBe(true);
 

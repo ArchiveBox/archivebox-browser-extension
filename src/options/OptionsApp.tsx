@@ -141,6 +141,7 @@ type MhtmlViewerState = {
   title?: string;
 };
 type ScreenshotViewerState = {
+  hasViewport?: boolean;
   blobs?: Blob[];
   error?: string;
   loading: boolean;
@@ -623,7 +624,7 @@ function ScreenshotViewer({ snapshot_id }: { snapshot_id: string }) {
       try {
         const snapshot = await getSnapshot(snapshot_id);
         if (!snapshot) throw new Error(t("Saved URL not found"));
-        const blobs = await readSnapshotScreenshotBlobs(snapshot.screenshot || snapshot.viewport_screenshot);
+        const { blobs, hasViewport } = await readSnapshotScreenshotBlobs(snapshot.screenshot || snapshot.viewport_screenshot);
         if (blobs.length === 0) throw new Error(t("Local screenshot not found"));
 
         const nextObjectUrls = blobs.map((blob) => URL.createObjectURL(blob));
@@ -634,6 +635,7 @@ function ScreenshotViewer({ snapshot_id }: { snapshot_id: string }) {
         objectUrls = nextObjectUrls;
         setState({
           blobs,
+          hasViewport,
           loading: false,
           objectUrls,
           snapshot,
@@ -678,8 +680,8 @@ function ScreenshotViewer({ snapshot_id }: { snapshot_id: string }) {
   const title = state.title || state.snapshot?.title || t("Screenshot");
   const screenshot = state.snapshot?.screenshot || state.snapshot?.viewport_screenshot;
   const screenshotObjectUrls = state.objectUrls || [];
-  const visibleScreenshotUrl = screenshotObjectUrls[0];
-  const fullPageScreenshotUrls = screenshotObjectUrls.length > 1 ? screenshotObjectUrls.slice(1) : screenshotObjectUrls;
+  const visibleScreenshotUrl = state.hasViewport ? screenshotObjectUrls[0] : undefined;
+  const fullPageScreenshotUrls = visibleScreenshotUrl && screenshotObjectUrls.length > 1 ? screenshotObjectUrls.slice(1) : screenshotObjectUrls;
   const screenshotHtml = state.objectUrls?.length ? [
     '<!doctype html>',
     '<html>',
@@ -1269,7 +1271,7 @@ function OptionsMain() {
     let missing = 0;
     await selectedBatches()(async (batch) => {
       for (const snapshot of batch) {
-        const blobs = await readSnapshotScreenshotBlobs(snapshot.screenshot || snapshot.viewport_screenshot);
+        const { blobs } = await readSnapshotScreenshotBlobs(snapshot.screenshot || snapshot.viewport_screenshot);
         if (blobs.length === 0) {
           missing += 1;
           continue;

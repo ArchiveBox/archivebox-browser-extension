@@ -7,7 +7,7 @@ import { hasServerHostPermission, submitAgentTask, findSubmittedSnapshot, remove
 import { archiveableTabPage } from '@/src/lib/archiveboxUrlExclusions';
 import { singleFileCompanion, singleFileCaptureUnavailableMessage, mhtmlUnsupportedMessage, supportsMhtmlCapture } from '@/src/lib/browserCapabilities';
 import { setUiLanguage, t } from '@/src/lib/i18n';
-import { addSnapshots, appendSnapshotScreenshotParts, ensureSnapshot, getSnapshot, latestSnapshotForUrl, updateSnapshot, writeSnapshotMhtmlBytes, writeSnapshotScreenshot, writeSnapshotScreenshotParts, writeSnapshotSingleFileHtml } from '@/src/lib/models';
+import { addSnapshots, appendSnapshotScreenshotParts, cropScreenshot, ensureSnapshot, getSnapshot, latestSnapshotForUrl, updateSnapshot, writeSnapshotMhtmlBytes, writeSnapshotScreenshot, writeSnapshotScreenshotParts, writeSnapshotSingleFileHtml } from '@/src/lib/models';
 import { createSnapshot } from '@/src/lib/snapshots';
 import { getArchiveBoxServerUrl, getConfig, getPersonas, setConfig, updateServer } from '@/src/lib/storage';
 import type { RuntimeMessage, RuntimeResponse, Snapshot, SnapshotMhtml, SnapshotScreenshot, SnapshotSingleFile } from '@/src/lib/types';
@@ -416,20 +416,14 @@ async function captureFullPageScreenshot(tab: Browser.tabs.Tab, snapshot: Snapsh
   const viewportHeight = Math.max(1, Math.floor(metrics.viewportHeight));
   const pageWidth = Math.max(viewportWidth, Math.floor(metrics.scrollWidth));
   const pageHeight = Math.max(viewportHeight, Math.floor(metrics.scrollHeight));
-  if (pageWidth <= viewportWidth && pageHeight <= viewportHeight) {
-    return snapshot.screenshot || captureVisibleScreenshot(tab, snapshot);
-  }
-
-  let baseScreenshot = snapshot.screenshot;
-  if (!baseScreenshot) {
-    baseScreenshot = await captureVisibleScreenshot(tab, snapshot);
-    await attachScreenshotToSnapshot(snapshot.id, baseScreenshot);
-  }
+  // A recapture replaces the previous numbered sequence. Appending to it
+  // would display both runs and upload obsolete pages from the first one.
+  const baseScreenshot = await captureVisibleScreenshot(tab, snapshot);
+  if (pageWidth <= viewportWidth && pageHeight <= viewportHeight) return baseScreenshot;
+  await attachScreenshotToSnapshot(snapshot.id, baseScreenshot);
 
   const capturedPositions = new Set<string>();
   const partBlobs: Array<{ blob: Blob; x: number; y: number; width: number; height: number }> = [];
-  let scaleX = 1;
-  let scaleY = 1;
   let outputWidth = baseScreenshot.width;
   let outputHeight = 0;
   let scrollTargetY = 0;
@@ -458,23 +452,25 @@ async function captureFullPageScreenshot(tab: Browser.tabs.Tab, snapshot: Snapsh
 
       const blob = await captureVisibleTabPng(tab, snapshot.url);
       const bitmap = await createImageBitmap(blob);
-      scaleX = bitmap.width / viewportWidth;
-      scaleY = bitmap.height / viewportHeight;
-
-      const visibleCssWidth = Math.min(viewportWidth, Math.max(1, scroll.scrollWidth - scroll.scrollX));
-      const visibleCssHeight = Math.min(viewportHeight, Math.max(1, scroll.scrollHeight - scroll.scrollY));
-      const partWidth = Math.ceil(visibleCssWidth * scaleX);
-      const partHeight = Math.ceil(visibleCssHeight * scaleY);
-      outputWidth = Math.max(outputWidth, partWidth);
-      outputHeight += partHeight;
-      partBlobs.push({
-        blob,
-        x: Math.ceil(scroll.scrollX * scaleX),
-        y: Math.ceil(scroll.scrollY * scaleY),
-        width: partWidth,
-        height: partHeight,
-      });
-      bitmap.close();
+      try {
+        // The last scroll clamps to the bottom of the document. Crop in
+        // bitmap pixels before saving, so local viewing, exports and server
+        // uploads all get the same non-overlapping strips, even on HiDPI.
+        const scale = bitmap.height / scroll.viewportHeight;
+        const top = Math.round(scroll.scrollY * scale);
+        const overlap = outputHeight - top;
+        if (overlap < 0 || overlap >= bitmap.height) break;
+        const height = bitmap.height - overlap;
+        const width = bitmap.width;
+        partBlobs.push({
+          blob: overlap ? await cropScreenshot(bitmap, overlap) : blob,
+          x: 0, y: outputHeight, width, height,
+        });
+        outputWidth = Math.max(outputWidth, width);
+        outputHeight += height;
+      } finally {
+        bitmap.close();
+      }
 
       const captured = 1 + partBlobs.length;
       const total = screenshotProgressTotal(scroll, captured);
@@ -484,7 +480,7 @@ async function captureFullPageScreenshot(tab: Browser.tabs.Tab, snapshot: Snapsh
         type: 'screenshot_get_metrics',
       }).catch(() => scroll);
       const bottomY = Math.max(0, refreshedMetrics.scrollHeight - refreshedMetrics.viewportHeight);
-      if (scroll.scrollY >= bottomY - 1) break;
+      if (scroll.scrollY >= bottomY) break;
       scrollTargetY = Math.min(bottomY, scroll.scrollY + refreshedMetrics.viewportHeight);
     }
   } finally {
