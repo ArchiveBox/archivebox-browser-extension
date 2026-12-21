@@ -1,0 +1,6 @@
+{
+  "extensionName": "ArchiveBox",
+  "extensionDescription": "Conservez des copies de sites web en local et sur votre serveur ArchiveBox pendant que vous naviguez",
+  "actionTitle": "Enregistrer dans ArchiveBox",
+  "commandSaveToArchiveBox": "Enregistrer l'URL dans ArchiveBox"
+}
