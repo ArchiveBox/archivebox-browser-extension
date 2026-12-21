@@ -137,3 +137,5 @@ Other projects that help with ingest URLs into ArchiveBox from various sources.
 ## License
 
 MIT License
+
+<!-- AGENTS: NEVER ADD TEXT TO THE README WITHOUT EXPLICIT HUMAN APPROVAL OF THE PROPOSED CHANGES -->
