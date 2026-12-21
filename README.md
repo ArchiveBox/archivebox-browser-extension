@@ -102,7 +102,7 @@ For a production-style local build, load `.output/chrome-mv3` into Chrome / Chro
 - 2025-03 New Manifest v3 [Extension v2.1.3](https://github.com/ArchiveBox/archivebox-browser-extension/releases/tag/v2.1.3) Released
 - 2024-11 Development [started](https://github.com/ArchiveBox/archivebox-browser-extension/pull/31) on v2 extension with more advanced UI and tagging options
 - 2024-01 Extension repo moved from `tjhorner/archivebox-exporter` to `Archivebox/archivebox-browser-extension`
-- 2021-09 Extension offically supported by ArchiveBox v0.6.2, no longer needed to run `:dev` branch
+- 2021-09 Extension officially supported by ArchiveBox v0.6.2, no longer needed to run `:dev` branch
 - 2021-07 Initial extension [published](https://github.com/ArchiveBox/ArchiveBox/issues/577#issuecomment-872915877) on Chrome and Mozilla web stores
 - 2021-06 [@tjhorner](https://github.com/tjhorner) [Created](https://github.com/ArchiveBox/ArchiveBox/issues/577) the initial `archivebox-exporter` extension
 
