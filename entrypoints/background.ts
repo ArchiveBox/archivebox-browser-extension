@@ -998,7 +998,7 @@ export default defineBackground(() => {
             const captureReady = message.tabId === undefined || message.captureLocal === false ? undefined : () => getMessageTab(message.tabId!)
               .then(async (tab) => {
                 const page = archiveableTabPage(tab);
-                if (page?.url !== snapshot.url) throw new Error('The tab navigated before capture.');
+                if (page?.url !== snapshot.url) throw new Error(t('The tab navigated before capture.'));
                 if (!page.suspended) {
                   await captureConfiguredSnapshotArtifacts(tab, snapshot, message.body.only_new === false);
                 }
@@ -1039,7 +1039,7 @@ export default defineBackground(() => {
       case 'archivebox_remove':
         return getConfig().then(async (config) => {
           const snapshot = await getSnapshot(message.snapshot_id);
-          if (!snapshot) throw new Error('Saved URL not found.');
+          if (!snapshot) throw new Error(t('Saved URL not found'));
           return removeFromArchiveBox(requireServer(config, message.server_id), snapshot);
         })
           .then(() => ({ ok: true }))

@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { PersonaSettings } from './types';
 
 // This browser's identity, readable from extension pages and the background worker.
@@ -35,10 +36,10 @@ export async function currentPersonaSettings(): Promise<PersonaSettings> {
 }
 
 export async function detectPersonaLocation(): Promise<NonNullable<PersonaSettings['geolocation']>> {
-  if (!navigator.geolocation) throw new Error('Location is unavailable in this browser');
+  if (!navigator.geolocation) throw new Error(t('Location is unavailable in this browser'));
   if ((browser.runtime.getManifest().optional_permissions as string[] | undefined)?.includes('geolocation')) {
     const granted = await browser.permissions.request({ permissions: ['geolocation'] });
-    if (!granted) throw new Error('Location permission denied');
+    if (!granted) throw new Error(t('Location permission denied'));
   }
   return new Promise((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(

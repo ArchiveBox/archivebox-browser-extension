@@ -1,3 +1,4 @@
+import type { t } from './i18n';
 import { siteHostname } from './siteRules';
 
 const toolbarPrefix = 'archivebox-action-';
@@ -15,16 +16,16 @@ const siteActions = [
 
 type MenuItem = {
   id: string;
-  title: string;
+  title: Parameters<typeof t>[0] | '';
   context: 'action' | 'page';
   parentId?: string;
 };
 
 export function actionMenuItems(): MenuItem[] {
-  const toolbar = (id: string, title: string, parentId?: string): MenuItem => ({
+  const toolbar = (id: string, title: MenuItem['title'], parentId?: string): MenuItem => ({
     id: toolbarPrefix + id, title, context: 'action', ...(parentId ? { parentId: toolbarPrefix + parentId } : {}),
   });
-  const page = (id: string, title: string): MenuItem => ({ id: pagePrefix + id, title, context: 'page' });
+  const page = (id: string, title: MenuItem['title']): MenuItem => ({ id: pagePrefix + id, title, context: 'page' });
   return [
     { id: pageSaveId, title: 'Save to ArchiveBox', context: 'page' },
     page('search', search),

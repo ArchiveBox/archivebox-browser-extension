@@ -1,3 +1,5 @@
+import type { UiLanguage } from './i18n';
+
 export type ArchiveDepth = 0 | 1 | 2 | 3 | 4;
 
 export type ServerConfiguration = {
@@ -198,7 +200,7 @@ export type Persona = {
 
 export type ConfigState = ServerRegistry & {
   server_policies: Record<string, ServerPolicy>;
-  ui_language: 'auto' | 'en' | 'es' | 'zh_CN';
+  ui_language: UiLanguage;
   match_urls: string;
   exclude_urls: string;
   local_retention_ms: RetentionDuration;

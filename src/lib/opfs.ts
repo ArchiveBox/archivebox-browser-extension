@@ -583,7 +583,7 @@ export async function deleteSnapshotOpfs(snapshot: Snapshot, kinds?: CaptureKind
   // Removes path (a file or folder), then walks up removing folders it left empty.
   async function removePath(path: string): Promise<void> {
     const segments = path.split('/');
-    if (segments.some((segment) => !segment || segment === '.' || segment === '..')) throw new Error('Invalid capture path');
+    if (segments.some((segment) => !segment || segment === '.' || segment === '..')) throw new Error(t('Invalid capture path'));
     const parents: FileSystemDirectoryHandle[] = [root];
     for (const segment of segments.slice(0, -1)) {
       try { parents.push(await parents.at(-1)!.getDirectoryHandle(segment)); } catch (error) {

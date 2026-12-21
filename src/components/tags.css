@@ -103,7 +103,7 @@ button.archivebox-tag-chip {
   width: 14px;
   height: 14px;
   min-height: 14px;
-  margin-right: -3px;
+  margin-inline-end: -3px;
   border: 0;
   border-radius: 999px;
   background: transparent !important;
@@ -188,7 +188,7 @@ button.archivebox-tag-chip {
 .archivebox-tag-autocomplete {
   position: absolute;
   top: calc(100% + 4px);
-  left: 0;
+  inset-inline-start: 0;
   z-index: 1000000;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -218,7 +218,7 @@ button.archivebox-tag-chip {
   font-size: 13px;
   font-weight: 700;
   line-height: 1.15;
-  text-align: left;
+  text-align: start;
 }
 
 .archivebox-tag-autocomplete button.selected {

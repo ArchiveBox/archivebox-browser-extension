@@ -464,6 +464,7 @@ function ArchiveBoxOverlay() {
     getConfig()
       .then(({ ui_language }) => {
         setUiLanguage(ui_language);
+        document.title = t('Save to ArchiveBox');
       })
       .catch(() => undefined)
       .then(() => refresh(true))
@@ -1008,6 +1009,7 @@ function ArchiveBoxOverlay() {
     await refresh();
   }
 
+  const personaLabel = selectedPersona === 'Default' ? t('Default') : selectedPersona;
   const canViewOnServer = !deleted && server?.server !== localServer && remoteStatus === 'archived';
   const pageTitle = snapshot?.title || activePage?.title || t("Untitled page");
   const pageUrl = snapshot?.url || activePage?.url || '';
@@ -1046,7 +1048,7 @@ function ArchiveBoxOverlay() {
       <div className="archivebox-overlay__page">
         <div className="archivebox-overlay__page-heading">
           <button className="archivebox-overlay__page-link archivebox-overlay__page-title" onClick={canViewOnServer ? viewRemoteSnapshot : openCurrentSnapshotInOptions} title={canViewOnServer ? t("View archived copy on server") : t("Show this URL in Saved URLs")}>
-            <strong title={pageTitle}>{pageTitle}</strong>
+            <strong dir="auto" title={pageTitle}>{pageTitle}</strong>
             <span className="archivebox-overlay__page-url">
               <span className="archivebox-overlay__page-link--favicon" aria-hidden="true">
                 {showPageFavicon ? (
@@ -1055,7 +1057,7 @@ function ArchiveBoxOverlay() {
                   <span className="archivebox-overlay__favicon-placeholder" aria-hidden="true" />
                 )}
               </span>
-              <code title={pageUrl}>{pageUrl}</code>
+              <code dir="ltr" title={pageUrl}>{pageUrl}</code>
             </span>
           </button>
           {!deleted && <div className="archivebox-overlay__page-actions">
@@ -1180,12 +1182,12 @@ function ArchiveBoxOverlay() {
           )}
         </div>
           <div className="archivebox-overlay__persona">
-            <button aria-label={t("Persona")} title={selectedPersona} aria-expanded={personaMenuOpen}
+            <button aria-label={t("Persona")} title={personaLabel} aria-expanded={personaMenuOpen}
               disabled={!server || !snapshot || personasLoading || changingPersona}
-              onClick={() => { setCrawlMenuOpen(false); setPersonaMenuOpen(open => !open); }}><span>👤</span><span className="archivebox-overlay__persona-name">{selectedPersona}</span><span>▾</span></button>
+              onClick={() => { setCrawlMenuOpen(false); setPersonaMenuOpen(open => !open); }}><span>👤</span><span className="archivebox-overlay__persona-name">{personaLabel}</span><span>▾</span></button>
             {personaMenuOpen && <div className="archivebox-overlay__persona-menu" role="menu">
               {[...new Set(['Default', selectedPersona, ...serverPersonas.map(item => item.name)])].map(name => (
-                <button role="menuitem" key={name} data-persona={name} onClick={() => void changePersona(name)}>{name}</button>
+                <button role="menuitem" key={name} data-persona={name} onClick={() => void changePersona(name)}>{name === 'Default' ? t('Default') : name}</button>
               ))}
             </div>}
           </div>

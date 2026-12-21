@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { withSnapshotArtifacts } from './retention';
 import {
   addFilesToSnapshotArchiveResult,
@@ -104,7 +105,7 @@ function buildSnapshotArtifactGroups(snapshot: Snapshot, opfsFiles: OpfsFile[]):
 // or today's upload preferences. Failure leaves the old state unverified.
 async function readSnapshotArtifactResults(server: ServerConfiguration, snapshot: Snapshot) {
   const copy = snapshot.remote_copies?.[server.id];
-  if (!copy?.snapshot_id || copy.submitted_to !== server.server || !(await hasServerHostPermission(server.server))) throw new Error('Snapshot destination is unavailable.');
+  if (!copy?.snapshot_id || copy.submitted_to !== server.server || !(await hasServerHostPermission(server.server))) throw new Error(t('Snapshot destination is unavailable.'));
   const response = await fetchWithTimeout(`${server.server}/api/v1/core/snapshot/${encodeURIComponent(copy.snapshot_id)}`, {
     headers: server.token ? { Authorization: `Bearer ${server.token}` } : {},
     credentials: 'include', redirect: 'error', cache: 'no-store',
@@ -116,7 +117,7 @@ async function readSnapshotArtifactResults(server: ServerConfiguration, snapshot
     output_files?: Record<string, ArchiveResultOutputFile>;
   }> };
   if (remote.id?.replaceAll('-', '') !== copy.snapshot_id.replaceAll('-', '') || remote.url !== snapshot.url || !Array.isArray(remote.archiveresults)) {
-    throw new Error('Server did not confirm the snapshot artifacts.');
+    throw new Error(t('Server did not confirm the snapshot artifacts.'));
   }
   return remote.archiveresults;
 }
@@ -171,7 +172,7 @@ async function uploadSnapshotArtifactGroup(server: ServerDestination, group: Sna
     output_json: group.output_json,
     status: 'started',
   });
-  if (!archiveResult.id) throw new Error('Server did not confirm the artifact upload.');
+  if (!archiveResult.id) throw new Error(t('Server did not confirm the artifact upload.'));
 
   // Equal size alone does not prove that a recapture has been uploaded.
   // Reuse only a receipt for this capture version AND the confirmed remote files.
@@ -203,7 +204,7 @@ async function uploadSnapshotArtifactGroup(server: ServerDestination, group: Sna
 
   if (confirmation.id !== archiveResult.id || confirmation.status !== 'succeeded'
     || !group.files.every(file => outputFileAlreadyUploaded(file, confirmation.output_files?.[file.output_path]))) {
-    throw new Error('Server did not confirm the complete artifact upload.');
+    throw new Error(t('Server did not confirm the complete artifact upload.'));
   }
 
   return { uploaded: true, id: archiveResult.id };

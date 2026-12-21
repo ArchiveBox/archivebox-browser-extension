@@ -1,21 +1,23 @@
 import { translations } from './i18nMessages';
 
 type AppLocale = keyof typeof translations;
-type UiLanguage = 'auto' | 'en' | AppLocale;
+export const uiLanguages = {
+  en: 'English',
+  ar: 'العربية',
+  de: 'Deutsch',
+  es: 'Español',
+  fr: 'Français',
+  ru: 'Русский',
+  zh_CN: '中文（简体）',
+} satisfies Record<AppLocale | 'en', string>;
+export type UiLanguage = 'auto' | keyof typeof uiLanguages;
 
 let uiLanguage: UiLanguage = 'auto';
 
-function interpolate(message: string, substitutions: Array<number | string>): string {
-  return substitutions.reduce<string>((current, value, index) => (
-    current.replaceAll(`$${index + 1}`, String(value))
-  ), message);
-}
-
 function normalizeLocale(locale: string): AppLocale | 'en' {
-  const normalized = locale.replace('_', '-').toLowerCase();
-  if (normalized.startsWith('es')) return 'es';
-  if (normalized.startsWith('zh')) return 'zh_CN';
-  return 'en';
+  const language = locale.toLowerCase().split(/[-_]/)[0];
+  if (language === 'zh') return 'zh_CN';
+  return language && Object.hasOwn(uiLanguages, language) ? language as keyof typeof uiLanguages : 'en';
 }
 
 function currentLocale(): AppLocale | 'en' {
@@ -46,11 +48,22 @@ function currentLocale(): AppLocale | 'en' {
 }
 
 export function setUiLanguage(language?: string): void {
-  uiLanguage = language === 'es' || language === 'zh_CN' || language === 'en' ? language : 'auto';
+  uiLanguage = language && Object.hasOwn(uiLanguages, language) ? language as UiLanguage : 'auto';
+  // The background also uses this catalog for native menus, without a DOM.
+  if (typeof document !== 'undefined') {
+    const locale = currentLocale();
+    document.documentElement.lang = locale.replace('_', '-');
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
+    if (location.pathname === '/options.html') document.title = t('ArchiveBox Options');
+  }
 }
 
-export function t(englishText: string, ...substitutions: Array<number | string>): string {
+// keyof on the union only admits messages present in every language.
+export function t(englishText: keyof (typeof translations)[AppLocale], ...substitutions: Array<number | string>): string {
   const locale = currentLocale();
-  const translated = locale === 'en' ? undefined : translations[locale]?.[englishText as keyof typeof translations[typeof locale]];
-  return interpolate(translated || englishText, substitutions);
+  const messages = locale === 'en' ? undefined : translations[locale];
+  const message = messages && Object.hasOwn(messages, englishText) ? messages[englishText] : englishText;
+  // A tag or URL can itself contain $1 or $&. Insert it literally, only once.
+  if (!substitutions.length) return message;
+  return message.replace(/\$(\d+)/g, (match, index) => String(substitutions[Number(index) - 1] ?? match));
 }

@@ -80,7 +80,7 @@ export function CookieSitePicker({ cookies, selected, setSelected, syncingDomain
               <span className="cookie-site-label" title={site.domain}><strong>{site.name}</strong></span>
             </label>
             {savedCount > 0 && <span className="cookie-saved" title={t('$1 domains in profile', savedCount)} aria-label={t('$1 domains in profile', savedCount)}><Check size={12} aria-hidden="true" /></span>}
-            <button className="cookie-site-expand" aria-label={t('$1 domains for $2', open ? 'Hide' : 'Show', site.name)} aria-expanded={open}
+            <button className="cookie-site-expand" aria-label={open ? t('Hide domains for $1', site.name) : t('Show domains for $1', site.name)} aria-expanded={open}
               aria-controls={`cookie-domains-${site.domain}`} onClick={() => setExpanded(current => {
                 const next = new Set(current); if (open) next.delete(site.domain); else next.add(site.domain); return next;
               })}>

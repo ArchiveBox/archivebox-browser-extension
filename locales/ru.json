@@ -1,0 +1,6 @@
+{
+  "extensionName": "ArchiveBox",
+  "extensionDescription": "Сохраняйте копии сайтов локально и на сервере ArchiveBox во время просмотра веб-страниц",
+  "actionTitle": "Сохранить в ArchiveBox",
+  "commandSaveToArchiveBox": "Сохранить ссылку в ArchiveBox"
+}

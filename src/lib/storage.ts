@@ -1,3 +1,4 @@
+import { t, uiLanguages } from './i18n';
 import { supportsMhtmlCapture } from './browserCapabilities';
 import { appConnection } from './appConnection';
 import { activeServer, validateRegistry, defaultServerPolicy } from './server_registry';
@@ -54,13 +55,13 @@ export async function getConfig(): Promise<ConfigState> {
     ...Object.fromEntries(Object.keys(defaultConfig).filter((key) => key in local).map((key) => [key, local[key]])),
     ...registry,
   };
-  if (!['auto', 'en', 'es', 'zh_CN'].includes(config.ui_language)
+  if ((config.ui_language !== 'auto' && !Object.hasOwn(uiLanguages, config.ui_language))
     || !retentionDurations.includes(config.local_retention_ms)
     || !config.capture_retention_ms || typeof config.capture_retention_ms !== 'object' || Array.isArray(config.capture_retention_ms)
     || Object.entries(config.capture_retention_ms).some(([kind, value]) => !(kind in capturePlugins) || !retentionDurations.includes(value))
     || [config.match_urls, config.exclude_urls, config.singlefile_extension_id, config.tab_manager_plus_extension_id].some((value) => typeof value !== 'string')
     || [config.enable_auto_archive, config.save_snapshots_locally, ...localOutputSettings.map(key => config[key])].some((value) => typeof value !== 'boolean')) {
-    throw new Error('Saved extension settings are invalid.');
+    throw new Error(t('Saved extension settings are invalid.'));
   }
   if (localOutputSettings.some(key => config[key])) config.save_snapshots_locally = true;
   return config;
@@ -100,7 +101,7 @@ export async function updateServer(id: string | null, patch: Partial<Omit<Server
     const policies = server_policies as Record<string, ServerPolicy>;
     const registry = structuredClone((server_registry || current) as ServerRegistry);
     const original = registry.servers.find((item) => item.id === id);
-    if (id && !original) throw new Error('This server profile was removed. Reload settings before editing it.');
+    if (id && !original) throw new Error(t('This server profile was removed. Reload settings before editing it.'));
     const normalizedAddress = patch.server === undefined ? undefined : new URL(patch.server.trim()).origin;
     const addressChanged = normalizedAddress !== undefined && normalizedAddress !== original?.server;
     const previous = addressChanged ? registry.servers.find((item) => item.server === normalizedAddress) : original;

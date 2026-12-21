@@ -288,7 +288,7 @@ export async function addToArchiveBox(
       }
     }
 
-    if (only_new === false) throw new Error('Re-submit requires an ArchiveBox server with the add API and an API key.');
+    if (only_new === false) throw new Error(t('Re-submit requires an ArchiveBox server with the add API and an API key.'));
     const body = new FormData();
     body.append('url', archiveableUrls.join('\n'));
     body.append('tag', formattedTags);
@@ -338,13 +338,13 @@ export async function getServerPersonas(server: ServerConfiguration): Promise<Ar
     const page = await response.json() as { items: Array<{ id: string; name: string }>; total_items: number };
     items.push(...page.items);
     if (items.length >= page.total_items) return items;
-    if (!page.items.length) throw new Error('Server returned an incomplete persona list.');
+    if (!page.items.length) throw new Error(t('Server returned an incomplete persona list.'));
   }
 }
 
 export async function syncArchiveBoxSnapshotMetadata(server: ServerConfiguration, snapshot: Snapshot): Promise<ArchiveBoxSnapshotMetadataResponse> {
   const copy = snapshot.remote_copies?.[server.id];
-  if (!copy?.crawl_id) throw new Error('No submission receipt for this server.');
+  if (!copy?.crawl_id) throw new Error(t('No submission receipt for this server.'));
   const archiveboxServerUrl = serverBaseUrl(server.server);
   const token = server.token;
   if (!token) {
@@ -379,7 +379,7 @@ export async function removeFromArchiveBox(server: ServerConfiguration, snapshot
   const copy = snapshot.remote_copies?.[server.id];
   const archiveboxServerUrl = serverBaseUrl(server.server);
   await ensureServerHostPermission(archiveboxServerUrl);
-  if (!copy) throw new Error('No submission receipt for this server.');
+  if (!copy) throw new Error(t('No submission receipt for this server.'));
 
   let response: Response;
   if (copy.crawl_id) {
@@ -388,7 +388,7 @@ export async function removeFromArchiveBox(server: ServerConfiguration, snapshot
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     const data = await response.json() as { success: boolean; crawl_id: string };
-    if (data.success !== true || data.crawl_id !== copy.crawl_id) throw new Error('Server did not confirm removal.');
+    if (data.success !== true || data.crawl_id !== copy.crawl_id) throw new Error(t('Server did not confirm removal.'));
   } else if (copy.snapshot_id) {
     const snapshotResponse = await serverFetch(`${archiveboxServerUrl}/api/v1/core/snapshot/${encodeURIComponent(copy.snapshot_id)}?with_archiveresults=false`, {
       headers: apiHeaders(server.token), credentials: 'include', redirect: 'error', mode: 'cors', cache: 'no-store',
@@ -396,16 +396,16 @@ export async function removeFromArchiveBox(server: ServerConfiguration, snapshot
     if (!snapshotResponse.ok) throw new Error(`HTTP ${snapshotResponse.status}: ${snapshotResponse.statusText}`);
     const remote = await snapshotResponse.json() as { id?: string; url?: string };
     if (remote.id?.replaceAll('-', '') !== copy.snapshot_id.replaceAll('-', '') || remote.url !== snapshot.url) {
-      throw new Error('Server snapshot ownership could not be confirmed.');
+      throw new Error(t('Server snapshot ownership could not be confirmed.'));
     }
     response = await serverFetch(`${archiveboxServerUrl}/api/v1/core/snapshot/${encodeURIComponent(copy.snapshot_id)}`, {
       headers: apiHeaders(server.token), method: 'DELETE', redirect: 'error', credentials: 'include', mode: 'cors',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     const data = await response.json() as { success: boolean; snapshot_id: string };
-    if (data.success !== true || data.snapshot_id.replaceAll('-', '') !== copy.snapshot_id.replaceAll('-', '')) throw new Error('Server did not confirm removal.');
+    if (data.success !== true || data.snapshot_id.replaceAll('-', '') !== copy.snapshot_id.replaceAll('-', '')) throw new Error(t('Server did not confirm removal.'));
   } else {
-    throw new Error('No server-owned crawl or snapshot ID for this submission.');
+    throw new Error(t('No server-owned crawl or snapshot ID for this submission.'));
   }
   await updateSnapshot(snapshot.id, (item) => {
     const current = item.remote_copies?.[server.id];
@@ -501,7 +501,7 @@ export async function uploadSnapshotArchiveResultFiles(server: ServerConfigurati
     await sleep(archiveResultCreateRetryDelayMs);
   }
 
-  throw new Error(lastError || 'ArchiveResult upload failed');
+  throw new Error(lastError || t('ArchiveResult upload failed'));
 }
 
 export async function addFilesToSnapshotArchiveResult(server: ServerConfiguration,
@@ -726,15 +726,15 @@ export async function findSubmittedSnapshot(server: ServerConfiguration, url: st
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     const data = await response.json() as { items?: Array<{ id?: string; url?: string; created_at?: string; status?: string; crawl_id?: string; persona?: string | null }>; count?: number };
-    if (!Array.isArray(data.items) || !Number.isInteger(data.count) || data.count! < 0) throw new Error('Invalid snapshot lookup response.');
+    if (!Array.isArray(data.items) || !Number.isInteger(data.count) || data.count! < 0) throw new Error(t('Invalid snapshot lookup response.'));
     for (const item of data.items) {
-      if (item.url !== url || !item.id || !item.created_at || !Number.isFinite(Date.parse(item.created_at))) throw new Error('Invalid snapshot lookup result.');
+      if (item.url !== url || !item.id || !item.created_at || !Number.isFinite(Date.parse(item.created_at))) throw new Error(t('Invalid snapshot lookup result.'));
       if (item.status === 'deleting') continue;
       if (!newest || Date.parse(item.created_at) > Date.parse(newest.created_at)) newest = { id: item.id, created_at: item.created_at, crawl_id: item.crawl_id, persona: item.persona };
     }
     offset += data.items.length;
     if (offset >= data.count!) return newest;
-    if (!data.items.length) throw new Error('Incomplete snapshot lookup response.');
+    if (!data.items.length) throw new Error(t('Incomplete snapshot lookup response.'));
   }
 }
 
@@ -801,7 +801,7 @@ export async function submitSnapshot(
       // leave it accepted until a later explicit verification can complete it.
       if (result.legacy) { await captureAndDeliver(); return result; }
       const metadata = await syncArchiveBoxSnapshotMetadata(server, accepted);
-      if (!metadata.id) throw new Error('Server did not confirm the saved snapshot.');
+      if (!metadata.id) throw new Error(t('Server did not confirm the saved snapshot.'));
       const reused = Boolean(metadata.crawl_id && result.crawl_id && metadata.crawl_id.replaceAll('-', '') !== result.crawl_id.replaceAll('-', ''));
       const previous = snapshot.remote_copies?.[server.id];
       const sameSnapshot = previous?.snapshot_id?.replaceAll('-', '') === metadata.id.replaceAll('-', '');

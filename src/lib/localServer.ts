@@ -1,3 +1,5 @@
+import { t } from './i18n';
+
 // This origin identifies the private VM in the existing server registry.
 // Never fall through to the network with a local collection's credentials.
 export const localServer = 'http://unkernel.localhost';
@@ -14,7 +16,7 @@ export async function serverFetch(input: RequestInfo | URL, init?: RequestInit):
   const channel = new BroadcastChannel(channelName);
   const id = crypto.randomUUID();
   return new Promise<Response>((resolve, reject) => {
-    const missing = setTimeout(() => fail(new Error('Open the local server in Configuration.')), 5000);
+    const missing = setTimeout(() => fail(new Error(t('Open the local server in Configuration.'))), 5000);
     function close() {
       clearTimeout(missing);
       request.signal.removeEventListener('abort', abort);

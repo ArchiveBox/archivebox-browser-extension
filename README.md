@@ -39,7 +39,7 @@ This is a browser extension that lets you send individual browser tabs or all UR
 - ✨ Ask the AI agent to work on the current capture, then follow its OpenCode session.
 - 👤 Choose cookies and browser settings to sync to an ArchiveBox authentication profile for sites that require a login.
 - 🧹 Choose how long to keep local copies, including cleanup after successful submission to your server.
-- 🌐 Use the extension in English, Spanish, or Simplified Chinese.
+- 🌐 Use the extension in English, Arabic, German, Spanish, French, Russian, or Simplified Chinese.
 
 ## Importing from Safari
 

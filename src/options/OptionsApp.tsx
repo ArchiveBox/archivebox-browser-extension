@@ -70,7 +70,7 @@ import {
 } from '@/src/lib/models';
 import { renderMhtmlToHtml } from '@/src/lib/mhtml';
 import { createSnapshot } from '@/src/lib/snapshots';
-import { setUiLanguage, t } from '@/src/lib/i18n';
+import { setUiLanguage, t, uiLanguages } from '@/src/lib/i18n';
 import { getCookieSyncStates, disablePersonaCookieSync, syncPersonaManually, type CookieSyncState } from '@/src/lib/cookieSync';
 import { currentPersonaSettings, detectPersonaLocation } from '@/src/lib/personaSettings';
 import { compactUuid, uuidv7 } from '@/src/lib/uuid';
@@ -207,7 +207,7 @@ function tabManagerPlusSessionsToSnapshots(sessions: TabManagerPlusSession[]): S
 }
 
 function snapshotDate(snapshot: Snapshot): string {
-  return new Date(snapshot.timestamp).toLocaleString();
+  return new Date(snapshot.timestamp).toLocaleString(document.documentElement.lang);
 }
 
 function compactSnapshotDate(snapshot: Snapshot): string {
@@ -752,6 +752,10 @@ export default function OptionsApp() {
   const [, setLanguageLoaded] = useState(false);
 
   useEffect(() => {
+    // OptionsMain follows storage itself. A second initial read could override
+    // a language selected while the page was loading.
+    const params = new URLSearchParams(window.location.search);
+    if (!['setup', 'screenshot', 'mhtml', 'singlefile'].some(key => params.has(key))) return;
     getConfig().then((storedConfig) => {
       setUiLanguage(storedConfig.ui_language);
       setLanguageLoaded(true);
@@ -884,13 +888,8 @@ function OptionsMain() {
     { id: 'import', label: t("Bulk Import URLs"), Icon: FileInput },
   ];
 
-  async function refreshAll() {
-    const [storedConfig, personaState] = await Promise.all([
-      getConfig(),
-      ensurePersonas(),
-    ]);
-    setUiLanguage(storedConfig.ui_language);
-    setConfigState(storedConfig);
+  async function loadPersonas() {
+    const personaState = await ensurePersonas();
     if (personaState.personas.some((persona) => persona.name === 'Private')) {
       const { privateSettingsInitialized } = await browser.storage.local.get('privateSettingsInitialized');
       if (!privateSettingsInitialized) {
@@ -908,7 +907,7 @@ function OptionsMain() {
   }
 
   useEffect(() => {
-    refreshAll();
+    void loadPersonas();
     const params = new URLSearchParams(window.location.search);
     const search = params.get('search');
     if (search) setFilterText(search);
@@ -1020,7 +1019,11 @@ function OptionsMain() {
     let latest = 0;
     const refresh = () => {
       const request = ++latest;
-      void getConfig().then(next => { if (active && request === latest) setConfigState(next); }).catch(() => undefined);
+      void getConfig().then(next => {
+        if (!active || request !== latest) return;
+        setUiLanguage(next.ui_language);
+        setConfigState(next);
+      }).catch(() => undefined);
     };
     const onChanged = (changes: Record<string, unknown>, area: string) => {
       if (area === 'local' && Object.keys(changes).some(key => configStorageKeys.has(key))) refresh();
@@ -1406,7 +1409,7 @@ function OptionsMain() {
     // Dispatch before yielding: the background completes this write even if
     // the options page is immediately reloaded or closed.
     const response: RuntimeResponse = await browser.runtime.sendMessage({ type: 'set_config', patch } satisfies RuntimeMessage);
-    if (!response.ok) throw new Error(response.errorMessage || 'Unable to save settings.');
+    if (!response.ok) throw new Error(response.errorMessage || t('Unable to save settings.'));
   }
 
   async function testServer() {
@@ -2310,7 +2313,7 @@ function OptionsMain() {
                                 <div className="saved-url-url-row">
                                   <SnapshotFavicon url={snapshot.favIconUrl} />
                                   <a className="snapshot-url" href={snapshot.url} target="_blank" rel="noopener noreferrer">
-                                    <code>{snapshot.url}</code>
+                                    <code dir="ltr">{snapshot.url}</code>
                                   </a>
                                 </div>
                               </div>
@@ -2386,22 +2389,22 @@ function OptionsMain() {
           <section className="panel config-card" aria-labelledby="connection-heading">
             <div className="config-card-heading"><span className="config-section-icon"><Server size={20} aria-hidden="true" /></span><div><h2 id="connection-heading">{t('Server connection')}</h2><p>{t('Your destination for archived pages and captures.')}</p></div></div>
           {import.meta.env.BROWSER === 'safari' && (
-            <p className="help-text">The extension uses the ArchiveBox app server registry until you save a connection here. Cookie sync permissions are configured separately for each server.</p>
+            <p className="help-text">{t('The extension uses the ArchiveBox app server registry until you save a connection here. Cookie sync permissions are configured separately for each server.')}</p>
           )}
-          <a href="options.html?setup">Set up ArchiveBox</a>
-          {archiveboxServerBaseUrl === localServer && <a href="options.html?setup#Local" target="_blank" rel="noreferrer">Open local server</a>}
+          <a href="options.html?setup">{t('Set up ArchiveBox')}</a>
+          {archiveboxServerBaseUrl === localServer && <a href="options.html?setup#Local" target="_blank" rel="noreferrer">{t('Open local server')}</a>}
           <Field label={t("ArchiveBox Server URL")}>
-            <input aria-label={t("ArchiveBox Server URL")} disabled={savingServer} value={serverDraft ?? server?.server ?? ''} onChange={(event) => setServerDraft(event.currentTarget.value)} onBlur={async () => { if (serverDraft !== null) { await saveServer({ server: serverDraft }); setServerDraft(null); } }} placeholder={t("http://localhost:5797 or https://archivebox.example.com")} />
+            <input dir="ltr" aria-label={t("ArchiveBox Server URL")} disabled={savingServer} value={serverDraft ?? server?.server ?? ''} onChange={(event) => setServerDraft(event.currentTarget.value)} onBlur={async () => { if (serverDraft !== null) { await saveServer({ server: serverDraft }); setServerDraft(null); } }} placeholder={t("http://localhost:5797 or https://archivebox.example.com")} />
             {archiveboxServerBaseUrl !== localServer && <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin`, '_blank')}>{t("Admin")}</button>}
             {archiveboxServerBaseUrl !== localServer && <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin/login/`, '_blank')}>{t("Login")}</button>}
             <button disabled={!archiveboxServerUrlIsValid} onClick={testServer}>{t("Test")}</button>
             <StatusBadge status={serverStatus} />
           </Field>
           <p className="help-text">
-            {t("The base URL of your self-hosted ArchiveBox server. Local HTTP servers such as")} <code>http://localhost:5797</code> {t("are supported, as are HTTPS deployments.")}
+            {t("The base URL of your self-hosted ArchiveBox server. Local HTTP servers such as")} <code dir="ltr">http://localhost:5797</code> {t("are supported, as are HTTPS deployments.")}
           </p>
           <Field label={t("API Key")}>
-            <input aria-label={t("API Key")} type="password" disabled={savingServer || !server} value={tokenDraft ?? server?.token ?? ''} onChange={(event) => setTokenDraft(event.currentTarget.value)} onBlur={async () => { if (tokenDraft !== null) { await saveServer({ token: tokenDraft.trim() }); setTokenDraft(null); } }} placeholder="... abcexamplekey1234 ..." />
+            <input dir="ltr" aria-label={t("API Key")} type="password" disabled={savingServer || !server} value={tokenDraft ?? server?.token ?? ''} onChange={(event) => setTokenDraft(event.currentTarget.value)} onBlur={async () => { if (tokenDraft !== null) { await saveServer({ token: tokenDraft.trim() }); setTokenDraft(null); } }} placeholder="... abcexamplekey1234 ..." />
             {archiveboxServerBaseUrl !== localServer && <button disabled={!archiveboxServerUrlIsValid} onClick={() => window.open(`${archiveboxServerBaseUrl}/admin/api/apitoken/add/`, '_blank')}>{t("Generate")}</button>}
             <button disabled={!archiveboxServerUrlIsValid} onClick={testApiKeyValue}>{t("Test")}</button>
             <StatusBadge status={apiStatus} />
@@ -2417,7 +2420,7 @@ function OptionsMain() {
                 void saveServer(anonymous ? { policy: { anonymous_persona: name, anonymous_local_persona_id: id } }
                   : { persona: name === 'Default' ? null : name, policy: { local_persona_id: id } }); }}>
               {[...new Set(['Default', selected, ...personas.map(item => item.name), ...server_personas.map((item) => item.name)])].map((name) => (
-                <option key={name} value={name}>{name}</option>
+                <option key={name} value={name}>{name === 'Default' ? t('Default') : name}</option>
               ))}
             </select>
           </Field>; })}
@@ -2472,11 +2475,11 @@ function OptionsMain() {
           <section className="panel config-card" aria-labelledby="automatic-heading">
             <div className="config-card-heading"><span className="config-section-icon"><Zap size={20} aria-hidden="true" /></span><div><h2 id="automatic-heading">{t('Automatic Archiving')}</h2><p>{t('Capture visited pages that match your rules.')}</p></div><label className="config-auto-toggle"><input className="config-switch" type="checkbox" aria-label={t('Enable automatic archiving')} checked={config.enable_auto_archive} onChange={event => updateAutoArchive(event.currentTarget.checked)} /><span>{config.enable_auto_archive ? t('On') : t('Off')}</span></label></div>
           <Field label={t("Match URL regex")}>
-            <input aria-label={t("Match URL regex")} value={config.match_urls} onChange={(event) => saveConfig({ match_urls: event.currentTarget.value })} placeholder="(wikipedia.org)|(archive.org)|(github.com/ArchiveBox/ArchiveBox/$)" />
+            <input dir="ltr" aria-label={t("Match URL regex")} value={config.match_urls} onChange={(event) => saveConfig({ match_urls: event.currentTarget.value })} placeholder="(wikipedia.org)|(archive.org)|(github.com/ArchiveBox/ArchiveBox/$)" />
           </Field>
           <p className="help-text">{t("By default, pages are archived only when you click Save to ArchiveBox. Use")} <code>.*</code> {t("to archive all visited pages, though that is not recommended.")}</p>
           <Field label={t("Exclude URL regex")}>
-            <input aria-label={t("Exclude URL regex")} value={config.exclude_urls} onChange={(event) => saveConfig({ exclude_urls: event.currentTarget.value })} placeholder="(mail.google.com)|(password)|(login)|(logout)|(signup)|(register)" />
+            <input dir="ltr" aria-label={t("Exclude URL regex")} value={config.exclude_urls} onChange={(event) => saveConfig({ exclude_urls: event.currentTarget.value })} placeholder="(mail.google.com)|(password)|(login)|(logout)|(signup)|(register)" />
           </Field>
           <p className="help-text">{t("Exclude sensitive pages like inboxes, forms, corporate documents, banking sites, login/logout flows, and password pages.")}</p>
           <Field label={t("Test URL")}>
@@ -2490,7 +2493,7 @@ function OptionsMain() {
                   testUrlPatterns();
                 }
               }}
-              placeholder="https://example.com/article"
+              dir="ltr" placeholder="https://example.com/article"
             />
             <button onClick={testUrlPatterns}>{t("Submit Test")}</button>
             <StatusBadge status={testStatus} />
@@ -2502,9 +2505,9 @@ function OptionsMain() {
           <Field label={t("Language")}>
             <select aria-label={t("Language")} value={config.ui_language} onChange={(event) => saveConfig({ ui_language: event.currentTarget.value as ConfigState['ui_language'] })}>
               <option value="auto">{t("Browser default ($1)", browserLanguage)}</option>
-              <option value="en">English</option>
-              <option value="es">Español</option>
-              <option value="zh_CN">中文（简体）</option>
+              {Object.entries(uiLanguages).map(([code, name]) => (
+                <option key={code} value={code} lang={code.replace('_', '-')}>{name}</option>
+              ))}
             </select>
           </Field>
               <div className="field"><span>{t('Browser permissions')}</span><div><button disabled={requestingPermissions} onClick={requestAllPermissions}><ShieldCheck size={15} aria-hidden="true" />{t('Request all permissions')}</button><StatusBadge status={permissionsStatus} /></div></div>
@@ -2568,7 +2571,7 @@ function OptionsMain() {
                   onChange={event => togglePersonaSync(persona, event.currentTarget.checked)} />{t('Auto-sync')}</label>
                 <span className="persona-sync-destination" title={server?.server || t('Connect a server in Configuration')}>{server?.name || t('No server connected')}</span>
                 <span className="persona-sync-time" role="status"><Clock3 size={13} aria-hidden="true" />{sameServer && syncState?.last_synced_at
-                    ? <span>{t('Last synced')} <time dateTime={syncState.last_synced_at} title={new Date(syncState.last_synced_at).toLocaleString()}>{new Date(syncState.last_synced_at).toLocaleTimeString()}</time></span>
+                    ? <span>{t('Last synced')} <time dateTime={syncState.last_synced_at} title={new Date(syncState.last_synced_at).toLocaleString(document.documentElement.lang)}>{new Date(syncState.last_synced_at).toLocaleTimeString(document.documentElement.lang)}</time></span>
                     : t('Never synced')}</span>
                 {archiveboxServerBaseUrl !== localServer && persona.remote_personas?.[server_id]?.url && <a className="persona-sync-link persona-sync-link--synced" href={persona.remote_personas[server_id]!.url} target="_blank" rel="noopener noreferrer" title={t('Open ArchiveBox persona')} aria-label={t('Open ArchiveBox persona')}><ExternalLink size={14} aria-hidden="true" /></a>}
                 <button aria-label={t('Sync now')} disabled={!server?.token || syncing} onClick={() => syncPersona(persona)}><RefreshCw size={14} className={syncing || (autoSync && syncState?.pending) ? 'is-spinning' : ''} aria-hidden="true" />{syncing ? t('Syncing…') : t('Sync now')}</button>
@@ -2675,7 +2678,7 @@ function OptionsMain() {
               {filteredImportItems.map((item) => (
                 <tr className={item.isNew ? '' : 'muted'} key={item.id}>
                   <td><input type="checkbox" checked={item.selected} disabled={!item.isNew} onChange={() => setImportItems((current) => current.map((candidate) => candidate.id === item.id ? { ...candidate, selected: !candidate.selected } : candidate))} /></td>
-                  <td data-label={t("URL")}><code>{item.url}</code></td>
+                  <td data-label={t("URL")}><code dir="ltr">{item.url}</code></td>
                   <td data-label={t("Title")}>{item.title}</td>
                   <td data-label={t("Timestamp")}>{snapshotDate(item)}</td>
                 </tr>

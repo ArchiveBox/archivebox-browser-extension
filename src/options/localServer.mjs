@@ -6,7 +6,11 @@ import setup from './setup.sh';
 
 const image = '0.9.80rc5-7ce384f4769b';
 const status = text => postMessage({status: text});
-const fail = error => postMessage({error: String(error)});
+// Format worker messages in the setup page so they use the selected language.
+const fail = error => postMessage({
+  error: error instanceof Error ? error.message : String(error),
+  detail: typeof error?.cause === 'number' ? error.cause : undefined,
+});
 
 // Stream to OPFS and verify the pinned image before any guest code runs.
 // The system image is replaceable. Only the data disk contains the archive.
@@ -15,7 +19,7 @@ async function systemDisk() {
   const file = await root.getFileHandle(image + '.erofs', {create: true});
   if (!(await file.getFile()).size) {
     const response = await fetch('https://vm.archivebox.io/runtime/artifacts/' + image + '/archivebox.erofs');
-    if (!response.ok) throw Error('Download failed (HTTP ' + response.status + ')');
+    if (!response.ok) throw Error('Download failed (HTTP $1)', {cause: response.status});
     const hash = sha256.create();
     const out = await file.createWritable();
     try {
@@ -25,7 +29,10 @@ async function systemDisk() {
         hash.update(chunk);
         total += chunk.length;
         const mb = Math.floor(total / 1048576);
-        if (shown !== mb) status('Downloading ArchiveBox… ' + (shown = mb) + ' / 984 MB');
+        if (shown !== mb) {
+          shown = mb;
+          postMessage({status: 'Downloading ArchiveBox… $1 / 984 MB', mb});
+        }
       }
       if (bytesToHex(hash.digest()) !== 'c43b6cc2e79bf0c42de968040672c389170bb4f60a3f28e68e8550134eb991e8') {
         throw Error('Could not verify the ArchiveBox download.');

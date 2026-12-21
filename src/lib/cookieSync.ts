@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { normalizeCookie } from './cookies';
 import { syncPersonaToArchiveBox } from './personaSync';
 import { getConfig, getPersonas, updatePersona } from './storage';
@@ -201,9 +202,9 @@ export async function syncPersonaManually(server: ServerConfiguration, persona_i
       }
     }
     const original = (await getPersonas()).personas.find((persona) => persona.id === persona_id);
-    if (!original) throw new Error('Persona not found');
+    if (!original) throw new Error(t('Persona not found'));
     const persona = await refreshCookies(persona_id, respectStorageInterval ? previous!.domains : Object.keys(original.cookies));
-    if (!persona) throw new Error('Persona not found');
+    if (!persona) throw new Error(t('Persona not found'));
     // An enabled profile's explicit edits extend its selected domains immediately.
     // Keep failed edits pending, so they use the existing worker recovery path.
     const pending = previous && previous.enabled !== false && previous.server_origin === origin
@@ -246,7 +247,7 @@ export async function syncPersonaManually(server: ServerConfiguration, persona_i
       try {
         await syncPersonaToArchiveBox(server, latest, origin, true);
       } catch (error) {
-        throw new Error(`Cookies and browser settings synced. IndexedDB sync failed: ${error instanceof Error ? error.message : String(error)}`);
+        throw new Error(t('Cookies and browser settings synced. IndexedDB sync failed: $1', error instanceof Error ? error.message : String(error)));
       }
     }
     return response;

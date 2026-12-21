@@ -80,7 +80,7 @@ body {
   background: transparent;
   color: inherit;
   padding: 0;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 
@@ -291,7 +291,7 @@ button.archivebox-overlay__tag-chip {
   width: 14px;
   height: 14px;
   min-height: 14px;
-  margin-right: -3px;
+  margin-inline-end: -3px;
   border: 0;
   border-radius: 999px;
   background: transparent;
@@ -505,16 +505,16 @@ button.archivebox-overlay__tag-chip {
   font-size: inherit;
 }
 
-/* The input ends the flex row. Align the menu with its right edge so it
-   can extend to the left when the remaining space is narrow. */
+/* The input ends the flex row. Align the menu with its inline end so it
+   can extend toward the start when the remaining space is narrow. */
 .archivebox-overlay .archivebox-tag-chip--editing:has(.archivebox-tag-autocomplete) {
   flex-grow: 1;
 }
 
 .archivebox-overlay .archivebox-tag-autocomplete {
   width: max(200px, 100%);
-  left: auto;
-  right: 0;
+  inset-inline-start: auto;
+  inset-inline-end: 0;
 }
 
 @media (pointer: coarse) {
@@ -565,7 +565,7 @@ button.archivebox-overlay__tag-chip {
 .archivebox-overlay__crawl-menu {
   position: absolute;
   top: calc(100% + 5px);
-  right: 0;
+  inset-inline-end: 0;
   z-index: 3;
   display: grid;
   width: 250px;
@@ -585,7 +585,7 @@ button.archivebox-overlay__tag-chip {
   background: transparent;
   color: #251919;
   padding: 5px 8px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   font-size: 12px;
   display: flex;
@@ -684,7 +684,7 @@ button.archivebox-overlay__tag-chip {
 }
 .archivebox-overlay__pill > button {
   flex: 0 0 auto;
-  margin-left: 3px;
+  margin-inline-start: 3px;
 }
 
 .archivebox-overlay__pill::before {
@@ -692,7 +692,7 @@ button.archivebox-overlay__tag-chip {
   width: 6px;
   height: 6px;
   flex-shrink: 0;
-  margin-right: 5px;
+  margin-inline-end: 5px;
   border-radius: 50%;
   background: currentColor;
 }
@@ -813,7 +813,7 @@ button.archivebox-overlay__tag-chip {
 
   /* Anchor the wide menu to the header, not the narrow middle button. */
   .archivebox-overlay__crawl { position: static; }
-  .archivebox-overlay__crawl-menu { left: 0; right: auto; }
+  .archivebox-overlay__crawl-menu { inset-inline-start: 0; inset-inline-end: auto; }
 
   .archivebox-overlay__header button {
     font-size: 11px;
@@ -900,7 +900,7 @@ button.archivebox-overlay__tag-chip {
   position: absolute;
   z-index: 5;
   top: calc(100% + 5px);
-  right: 0;
+  inset-inline-end: 0;
   width: 240px;
   max-width: calc(100vw - 22px);
   max-height: 180px;
@@ -917,7 +917,7 @@ button.archivebox-overlay__tag-chip {
   border: 0;
   border-radius: 4px;
   padding: 6px 8px;
-  text-align: left;
+  text-align: start;
   background: transparent;
   cursor: pointer;
 }
