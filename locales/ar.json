@@ -1,0 +1,6 @@
+{
+  "extensionName": "ArchiveBox",
+  "extensionDescription": "احتفظ بنسخ من المواقع محليًا وعلى خادم ArchiveBox الخاص بك أثناء التصفح",
+  "actionTitle": "حفظ في ArchiveBox",
+  "commandSaveToArchiveBox": "حفظ الرابط في ArchiveBox"
+}
