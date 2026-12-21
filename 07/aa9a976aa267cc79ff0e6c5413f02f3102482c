@@ -1,0 +1,81 @@
+README.md
+  s_573d8b2bbfd73a::t_442fb7e45b7a6d 42
+entrypoints/background.ts
+  s_573d8b2bbfd73a::t_4c6b347fb379fd 1001,1042
+entrypoints/popup/index.html
+  s_573d8b2bbfd73a::t_e86b9cf8e28f22 6-7
+entrypoints/popup/main.tsx
+  s_573d8b2bbfd73a::t_cb939cd7b17d0d 467,1012,1051,1060,1185,1187,1190
+entrypoints/popup/style.css
+  s_573d8b2bbfd73a::t_73136629480ad5 83,294,508-509,516-517,568,588,687,695,816,903,920
+locales/ru.json
+  s_573d8b2bbfd73a::t_6a110cabb7ee9f 1-6
+src/components/tags.css
+  s_573d8b2bbfd73a::t_0aa8e492e4282b 106,191,221
+src/lib/actionMenuItems.ts
+  s_573d8b2bbfd73a::t_c4472282c04e75 1,19,25,28
+src/lib/archivebox.ts
+  s_573d8b2bbfd73a::t_b7e841a8b4a771 291,341,347,382,391,399,406,408,504,729,731,737,804
+src/lib/archiveboxArtifacts.ts
+  s_573d8b2bbfd73a::t_f586d80a3846f6 1,108,120,175,207
+src/lib/cookieSync.ts
+  s_573d8b2bbfd73a::t_eebff3387f35a8 1,205,207,250
+src/lib/i18n.ts
+  s_573d8b2bbfd73a::t_0c35209e12cdb4 4-13,18-20,51-58,61-62,64-68
+src/lib/i18nMessages.ts
+  s_cbdca2b452bda0::t_62d05aa74246d6 421-687,1108-3862
+src/lib/localServer.ts
+  s_573d8b2bbfd73a::t_c6f5049ed9b756 1-2,19
+src/lib/opfs.ts
+  s_573d8b2bbfd73a::t_0f32e2a27f3ff1 586
+src/lib/personaSettings.ts
+  s_573d8b2bbfd73a::t_9ecd1d4ba7dfc2 1,39,42
+src/lib/storage.ts
+  s_573d8b2bbfd73a::t_48cc16250594c2 1,58,64,104
+src/lib/types.ts
+  s_573d8b2bbfd73a::t_688981a2c7f950 1-2,203
+src/options/CookieSitePicker.tsx
+  s_3edee46b0f31d6::t_366cabc01dea5e 83
+src/options/OptionsApp.tsx
+  s_573d8b2bbfd73a::t_5c3a8eef27ebf1 73,210,755-758,891-892,910,1022-1026,1412,2316,2392,2394-2395,2397,2404,2407,2423,2478,2482,2496,2508-2510,2574,2681
+src/options/SetupGuide.tsx
+  s_573d8b2bbfd73a::t_9df39fdf22561d 3,36,46,48-49,52,54-55,63,72-73,75,77-78,80-81,83,87-90,92-93,95
+src/options/localServer.mjs
+  s_573d8b2bbfd73a::t_80b8c6e030a03e 9-13,22,32-35
+src/options/options.css
+  s_573d8b2bbfd73a::t_cd117c61664f46 370,381,442,459,498,551,655,666,693,863,910-911,987,1187,1262,1305,1315,1507,1821,1844-1848,1894,1995,2000,2036,2058-2065,2118,2138,2142,2146,2205
+tests/i18n.test.ts
+  s_573d8b2bbfd73a::t_d992612afedb6e 1-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "07aa9a976aa267cc79ff0e6c5413f02f3102482c",
+  "prompts": {},
+  "sessions": {
+    "s_3edee46b0f31d6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28380-f9c0-78b0-892c-7fe6b1158a07",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_573d8b2bbfd73a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29ac6-d296-7f40-b2ab-c2365f9a888e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
