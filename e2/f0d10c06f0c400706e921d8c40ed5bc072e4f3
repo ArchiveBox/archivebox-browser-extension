@@ -1,0 +1,21 @@
+src/lib/models.ts
+  s_71f532d7262f2c::t_93db7cbc08b193 494
+src/options/OptionsApp.tsx
+  s_71f532d7262f2c::t_4e3bff588812fa 88,141,1148,1168-1170,1181,1226,1365-1387,2688-2689,2694,3039,3059,3067
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "e2f0d10c06f0c400706e921d8c40ed5bc072e4f3",
+  "prompts": {},
+  "sessions": {
+    "s_71f532d7262f2c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c2e-4328-7151-b1c1-38a9e8f8e120",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
