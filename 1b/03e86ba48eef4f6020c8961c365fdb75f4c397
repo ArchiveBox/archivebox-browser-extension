@@ -1,0 +1,31 @@
+src/components/Tags.tsx
+  s_71f532d7262f2c::t_0da4c5cec31888 1,89,114-135,180
+src/components/tags.css
+  s_cbdca2b452bda0::t_0623aa12803320 205-209
+src/lib/models.ts
+  s_71f532d7262f2c::t_7d42f51c5b3b65 365,367-368,370-383
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "1b03e86ba48eef4f6020c8961c365fdb75f4c397",
+  "prompts": {},
+  "sessions": {
+    "s_71f532d7262f2c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c2e-4328-7151-b1c1-38a9e8f8e120",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_cbdca2b452bda0": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2833e-00e5-77a2-9dfc-27f323d09db5",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
