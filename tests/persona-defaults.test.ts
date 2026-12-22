@@ -4,7 +4,7 @@ import { launchExtension, readSnapshots, waitForSavedSettings } from './helpers/
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 
-const anonymousPersona = process.env.CHROME_BIN?.includes('Brave') ? 'Anonymous Brave' : 'Anonymous Chrome';
+const anonymousPersona = 'Anonymous';
 
 for (const inspect of [true, false]) test(`persona defaults drive the popup and server (inspection permission: ${inspect})`, async ({ archivebox }, testInfo) => {
   const document = await readFile(new URL('./fixtures/auto-archive.html', import.meta.url));
@@ -101,6 +101,13 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
     await options.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect(options.locator('.persona-sync-time time')).toBeVisible();
     expect(uploads).toHaveLength(1);
+    expect(uploads[0].name).toBe(anonymousPersona);
+    const synced = (await archivebox.api('/api/v1/personas/personas?limit=100')).items;
+    expect(synced.filter((item: { name: string }) => item.name === anonymousPersona)).toEqual([
+      expect.objectContaining({ config: expect.objectContaining({
+        USER_AGENT: 'ArchiveBox anonymous account', BROWSER_EXTENSION_PERSONA_ID: uploads[0].extension_persona_id,
+      }) }),
+    ]);
     expect(uploads[0].settings.user_agent).toBe('ArchiveBox anonymous account');
     expect(uploads[0].auth_json.cookies).toEqual([expect.objectContaining({ domain: 'accounts.google.com', value: 'alternate-account' })]);
     await expect(options.getByRole('checkbox', { name: 'Auto-sync', exact: true })).toBeChecked();

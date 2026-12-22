@@ -225,8 +225,9 @@ export async function ensurePersonas() {
       await setPersonas(personas);
     }
     if (anonymous_persona === undefined) {
-      const target = 'brave' in navigator ? 'brave' : import.meta.env.BROWSER || 'chrome';
-      const name = `Anonymous ${target[0]!.toUpperCase()}${target.slice(1)}`;
+      // ArchiveBox matches the first sync by name. Keep existing profile IDs
+      // and per-server choices when upgrading from browser-specific defaults.
+      const name = 'Anonymous';
       const persona = personas.find(item => item.name === name) || defaultPersona(name);
       if (!personas.includes(persona)) { personas.push(persona); await setPersonas(personas); }
       anonymous_persona = persona.id;
