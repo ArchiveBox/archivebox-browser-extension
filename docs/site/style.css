@@ -17,16 +17,17 @@ header nav .project-menu__links a:hover, header nav .project-menu__links a[aria-
 
 .homepage-screenshots{display:grid;grid-template-columns:repeat(3,minmax(240px,1fr));gap:18px;overflow-x:auto;padding:4px 0 16px;margin:24px 0}.homepage-screenshots a{display:block;min-width:0;aspect-ratio:16/10;overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#f5f0f3}.homepage-screenshots img{display:block;width:100%;height:100%;object-fit:cover;object-position:top}.homepage-screenshots a:nth-child(2) img{object-fit:contain;object-position:center}
 
-/* Keep the original popup at native size. The page behind it is the same
-   article from the gallery's MHTML viewer, with the viewer controls above the crop. */
+/* Keep the popup at native size. Use the same NASA article as the capture
+   script without making visitors load the full archived page. */
 .popup-frame {
   display: block;
+  container-type: inline-size;
   position: relative;
   isolation: isolate;
   overflow: hidden;
   border-radius: 9px;
-  background: #f2efe7;
-  padding: 76px 0 clamp(32px, 7vw, 92px);
+  background: #101725;
+  padding: 76px 0 clamp(32px, 14%, 170px);
   box-shadow: inset 0 0 0 1px #0001;
 }
 .popup-frame::before, .popup-frame::after {
@@ -42,9 +43,7 @@ header nav .project-menu__links a:hover, header nav .project-menu__links a[aria-
 }
 .popup-frame::after {
   top: 76px;
-  background: url(screenshots/snapshot-viewer-desktop.png) 80% 25% / max(130%, 960px) auto no-repeat;
-  filter: blur(3px);
-  opacity: .6;
+  background: url(assets/nasa-webb.jpg) center bottom / cover no-repeat;
 }
 #content .popup-frame img {
   display: block;
@@ -62,4 +61,8 @@ header nav .project-menu__links a:hover, header nav .project-menu__links a[aria-
   height: clamp(240px, 30vw, 400px);
   width: clamp(352px, 54vw, 720px);
   padding-bottom: 20px;
+}
+/* At narrow widths the popup would bisect the headline. Keep the nebula in view. */
+@container (max-width: 960px) {
+  .popup-frame::after { background-position: right top; background-size: auto 165%; }
 }

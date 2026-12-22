@@ -2,6 +2,7 @@
 import { expect } from '@playwright/test';
 import { launchExtension } from '../tests/helpers/extension.ts';
 import { withArchiveBox } from '../tests/helpers/archivebox.ts';
+import { chromeStoreKey } from './chrome-web-store.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -13,9 +14,11 @@ const root = path.resolve(import.meta.dirname, '..');
 const output = path.join(root, 'docs/site/screenshots');
 const profile = await mkdtemp(path.join(tmpdir(), 'archivebox-gallery-'));
 const staging = path.join(profile, 'screenshots');
+const articleUrl = 'https://science.nasa.gov/missions/webb/nasas-webb-takes-star-filled-portrait-of-pillars-of-creation/';
+const articleTitle = 'NASA’s Webb Takes Star-Filled Portrait of Pillars of Creation';
 await mkdir(staging);
 const sizes = [{ name: 'desktop', width: 1600, height: 1000 }, { name: 'tablet', width: 1024, height: 1366 }, { name: 'mobile', width: 390, height: 844 }];
-const titles = ['Preserving the open web', 'A practical guide to personal archives', 'Research notes and reading lists', 'Digital gardens that last', 'Building a searchable knowledge library', 'Web history as a personal resource', 'Open formats for long term storage', 'Organizing bookmarks with tags', 'Saving documentation for offline use', 'Archiving photographs and illustrations', 'A collection of independent publishing', 'Keeping context with browser captures', 'Preserving community knowledge', 'Reading the web at your own pace', 'An introduction to public archives', 'Designing a resilient digital library'];
+const titles = ['Preserving the open web', 'A practical guide to personal archives', 'Research notes and reading lists', 'Digital gardens that last', 'Building a searchable knowledge library', 'Web history as a personal resource', 'Open formats for long term storage', articleTitle, 'Saving documentation for offline use', 'Archiving photographs and illustrations', 'A collection of independent publishing', 'Keeping context with browser captures', 'Preserving community knowledge', 'Reading the web at your own pace', 'An introduction to public archives', 'Designing a resilient digital library'];
 const server = createServer((req, res) => {
   const index = Number(new URL(req.url, 'http://localhost').pathname.split('/').at(-1)) || 0;
   const title = titles[index % titles.length];
@@ -26,6 +29,28 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 let harness;
 const screenshots = [];
+async function installSingleFile(context) {
+  // Use the real companion at the ID ArchiveBox contacts by default. Chrome
+  // otherwise assigns a different ID for every temporary unpacked directory.
+  const id = 'mpiodijhokgodhhofbcjdecpffjipkle';
+  const dir = path.join(profile, 'singlefile');
+  const crx = path.join(profile, 'singlefile.crx');
+  const version = context.browser().version();
+  execFileSync('curl', ['-fsSL', `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=${version}&acceptformat=crx3&x=id%3D${id}%26uc`, '-o', crx]);
+  const key = chromeStoreKey(await readFile(crx), id);
+  execFileSync('uv', ['run', '--no-project', 'python', '-m', 'zipfile', '-e', crx, dir]);
+  await rm(path.join(dir, '_metadata'), { recursive: true, force: true });
+  const file = path.join(dir, 'manifest.json');
+  const manifest = JSON.parse(await readFile(file, 'utf8'));
+  expect(manifest.name).toBe('SingleFile');
+  await writeFile(file, JSON.stringify({ ...manifest, key }));
+  const cdp = await context.browser().newBrowserCDPSession();
+  expect((await cdp.send('Extensions.loadUnpacked', { path: dir })).id).toBe(id);
+  await cdp.detach();
+  console.log(`Loaded SingleFile ${manifest.version}`);
+  return id;
+}
+
 async function capture(page, id, title, source, url = page.url().replace(/^chrome-extension:\/\/[^/]+\//, '')) {
   const entry = { id, title, url, source, images: [] };
   // Capturing a background tab can stall Chromium's compositor on Linux.
@@ -41,8 +66,13 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
     }
     await page.evaluate(() => document.fonts.ready);
     const file = `${id}-${size.name}.png`;
-    if (id.startsWith('popup')) await page.locator('.archivebox-overlay').screenshot({ path: path.join(staging, file), animations: 'disabled' });
-    else await page.screenshot({ path: path.join(staging, file), fullPage: true, animations: 'disabled' });
+    if (popupScreen) {
+      // The absolutely positioned Crawl menu can extend below the popup box.
+      const clip = await page.locator('.archivebox-overlay').evaluate(el => ({
+        x: 0, y: 0, width: el.offsetWidth, height: el.scrollHeight > el.offsetHeight ? el.scrollHeight + 8 : el.offsetHeight,
+      }));
+      await page.screenshot({ path: path.join(staging, file), clip, animations: 'disabled' });
+    } else await page.screenshot({ path: path.join(staging, file), fullPage: true, animations: 'disabled' });
     const png = await readFile(path.join(staging, file));
     // Pages can serve an older PNG during a deploy even when the dimensions match.
     const sha256 = createHash('sha256').update(png).digest('hex');
@@ -60,13 +90,13 @@ try {
   page.setDefaultTimeout(15000);
   await page.setViewportSize(sizes[0]);
   await page.goto(`chrome-extension://${id}/options.html`);
-  await page.evaluate(async ({ base, titles }) => {
+  await page.evaluate(async ({ base, titles, articleUrl, articleTitle }) => {
     const folder = await chrome.bookmarks.create({ title: 'Public web reading list' });
-    for (const [index, title] of titles.entries()) await chrome.bookmarks.create({ parentId: folder.id, title, url: `${base}/reading/${index}` });
-  }, { base, titles });
+    for (const [index, title] of titles.entries()) await chrome.bookmarks.create({ parentId: folder.id, title, url: title === articleTitle ? articleUrl : `${base}/reading/${index}` });
+  }, { base, titles, articleUrl, articleTitle });
   const article = await context.newPage();
   await article.setViewportSize(sizes[0]);
-  for (let index = 0; index < 8; index++) await article.goto(`${base}/reading/${index}`);
+  for (let index = 0; index < 7; index++) await article.goto(`${base}/reading/${index}`);
   const nav = name => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
   await nav('Bulk Import URLs');
   await page.getByRole('button', { name: 'Load Browser Bookmarks', exact: true }).click();
@@ -109,18 +139,37 @@ try {
   await page.getByRole('button', { name: 'Load Browser History', exact: true }).click();
   await expect(page.locator('.data-table tbody tr').first()).toBeVisible();
   await capture(page, 'import-history', 'Import browser history', 'src/options/OptionsApp.tsx');
+  const singleFileId = await installSingleFile(context);
   await article.bringToFront();
+  await article.goto(articleUrl, { waitUntil: 'domcontentloaded' });
+  await expect(article.locator('h1')).toHaveText(articleTitle);
+  await article.evaluate(() => document.fonts.ready);
   const popup = await context.newPage();
   await popup.goto(`chrome-extension://${id}/popup.html`);
-  await expect(popup.locator('.archivebox-overlay__page-title')).toContainText(titles[7]);
+  await expect(popup.locator('.archivebox-overlay__page-title')).toContainText(articleTitle);
+  await expect(popup.locator('.archivebox-overlay__page-url code')).toHaveText(articleUrl);
   await popup.getByRole('button', { name: 'Screenshot', exact: true }).click();
+  // The first viewport already enables the viewer. Wait for the scrolling
+  // capture to finish before another action changes the active tab.
+  await expect(popup.getByRole('status')).toHaveText('Saved local screenshot', { timeout: 30000 });
   await expect(popup.getByTitle('Open saved screenshot')).toBeVisible({ timeout: 30000 });
   await popup.getByRole('button', { name: 'MHTML', exact: true }).click();
   await expect(popup.getByTitle('Open saved MHTML snapshot')).toBeVisible();
-  await capture(popup, 'popup', 'Save the current page', 'entrypoints/popup/main.tsx');
-  await popup.locator('.archivebox-overlay__crawl-button').click();
-  await capture(popup, 'popup-crawl-menu', 'Choose crawl depth', 'entrypoints/popup/main.tsx');
-  await popup.locator('.archivebox-overlay__crawl-button').click();
+  // The first capture opens SingleFile's permission page. Only approve this
+  // disposable ArchiveBox install, and verify the resulting HTML in its viewer.
+  const approvalOpened = context.waitForEvent('page');
+  await popup.getByRole('button', { name: 'SingleFile', exact: true }).click();
+  const approval = await approvalOpened;
+  await approval.waitForURL(`chrome-extension://${singleFileId}/src/ui/pages/options.html?externalCaptureRequestId=*`);
+  await expect(approval.locator('#externalCapturePendingRequest')).toHaveAttribute('data-extension-id', id);
+  await approval.locator('#externalCaptureApproveButton').click();
+  const html = popup.getByTitle('Open saved SingleFile HTML snapshot');
+  await expect(html).toBeVisible({ timeout: 60000 });
+  const htmlOpened = context.waitForEvent('page');
+  await html.click();
+  const htmlViewer = await htmlOpened;
+  await expect(htmlViewer.frameLocator('.mhtml-viewer-frame').locator('h1')).toHaveText(articleTitle);
+  await htmlViewer.close();
   const viewerOpened = context.waitForEvent('page');
   await popup.getByTitle('Open saved MHTML snapshot').click();
   const viewer = await viewerOpened;
@@ -147,6 +196,8 @@ try {
     const agentPopup = await context.newPage();
     await article.bringToFront();
     await agentPopup.goto(`chrome-extension://${id}/popup.html`);
+    await expect(agentPopup.locator('.archivebox-overlay__page-url code')).toHaveText(articleUrl);
+    await expect(agentPopup.getByTitle('Open saved SingleFile HTML snapshot')).toBeVisible();
     await expect(agentPopup.locator('.archivebox-overlay__pill--archived')).toBeVisible({ timeout: 30000 });
     const aiButton = agentPopup.getByRole('button', { name: 'Ask AI about this capture', exact: true });
     await aiButton.click();
@@ -159,6 +210,10 @@ try {
     await capture(agentPopup, 'popup-ai-task', 'Ask AI to archive this whole site', 'entrypoints/popup/main.tsx');
     await aiButton.click();
     await capture(agentPopup, 'popup', 'Save the current page', 'entrypoints/popup/main.tsx');
+    await agentPopup.locator('.archivebox-overlay__crawl-button').click();
+    await expect(agentPopup.getByRole('menuitem', { name: 'Crawl entire domain' })).toBeVisible();
+    await capture(agentPopup, 'popup-crawl-menu', 'Choose crawl depth', 'entrypoints/popup/main.tsx');
+    await agentPopup.locator('.archivebox-overlay__crawl-button').click();
     await agentPopup.getByRole('button', { name: 'Delete everywhere', exact: true }).click();
     await expect(agentPopup.getByRole('heading', { name: 'Deleted everywhere', exact: true })).toBeVisible();
     await capture(agentPopup, 'popup-deleted', 'Deleted capture with restore and options', 'entrypoints/popup/main.tsx');

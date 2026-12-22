@@ -1,7 +1,7 @@
 // Verify a real published Chrome package can be upgraded in place without
 // losing its browser storage, OPFS captures, or server-facing state.
 import { chromium, expect } from '@playwright/test';
-import { createHash } from 'node:crypto';
+import { chromeStoreKey } from './chrome-web-store.mjs';
 import { existsSync } from 'node:fs';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
@@ -29,34 +29,8 @@ const chrome = spawn(executable, [`--user-data-dir=${profile}`, '--remote-debugg
   ...(process.platform === 'linux' ? ['--no-sandbox'] : [])], { stdio: 'ignore' });
 let browser;
 
-// Preserve the actual store identity when loading the signed package unpacked.
-// CRX3 contains protobuf signing proofs; select the public key for this store ID.
-function protobufFields(bytes) {
-  let offset = 0;
-  const fields = [];
-  const number = () => {
-    let value = 0, shift = 0, byte;
-    do { byte = bytes[offset++]; value += (byte & 127) * 2 ** shift; shift += 7; } while (byte & 128);
-    return value;
-  };
-  while (offset < bytes.length) {
-    const tag = number();
-    if ((tag & 7) === 0) number();
-    else if ((tag & 7) === 2) { const size = number(); fields.push([tag >> 3, bytes.subarray(offset, offset + size)]); offset += size; }
-    else throw new Error('Unexpected CRX3 protobuf wire type.');
-  }
-  return fields;
-}
 const store_id = 'habonpimjphpdnmcfkaockjnffodikoj';
-const crx = await readFile(published_crx);
-expect(crx.toString('ascii', 0, 4)).toBe('Cr24');
-expect(crx.readUInt32LE(4)).toBe(3);
-const public_keys = protobufFields(crx.subarray(12, 12 + crx.readUInt32LE(8)))
-  .filter(([field]) => field === 2 || field === 3).flatMap(([, proof]) => protobufFields(proof))
-  .filter(([field]) => field === 1).map(([, key]) => key);
-const store_key = public_keys.find((key) => createHash('sha256').update(key).digest('hex').slice(0, 32)
-  .replace(/[0-9a-f]/g, (digit) => String.fromCharCode(97 + parseInt(digit, 16))) === store_id);
-if (!store_key) throw new Error('Published CRX does not contain the expected store signing key.');
+const oldKey = chromeStoreKey(await readFile(published_crx), store_id);
 
 async function api(route) {
   const response = await fetch(server + route, { headers: { Authorization: 'Bearer ' + key } });
@@ -74,7 +48,6 @@ try {
   const cdp = await browser.newBrowserCDPSession();
   await cp(published, extensionPath, { recursive: true });
   const oldManifest = JSON.parse(await readFile(path.join(extensionPath, 'manifest.json'), 'utf8'));
-  const oldKey = store_key.toString('base64');
   oldManifest.key = oldKey;
   expect(oldManifest.version).toBe('3.3.2');
   oldManifest.permissions = [...new Set([...(oldManifest.permissions || []), ...(oldManifest.optional_permissions || [])])];

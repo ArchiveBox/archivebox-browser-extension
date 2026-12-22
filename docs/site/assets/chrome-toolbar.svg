@@ -3,13 +3,23 @@
     text { font: 13px Arial, sans-serif; fill: #25272b }
     path { fill: none; stroke: #414549; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
     .compact { display: none }
+    .ellipsis { display: none }
+    @media (max-width: 920px) {
+      .article-path { display: none }
+      .ellipsis { display: initial }
+    }
+    @media (max-width: 600px) {
+      .mission-path { display: none }
+    }
     @media (max-width: 460px) {
       .compact { display: initial }
       .wide { display: none }
       .address { transform: translateX(-68px) }
     }
-    @media (max-width: 280px) {
-      .address text { font-size: 10px }
+    @media (max-width: 350px) {
+      .address text { font-size: 11px; transform: translateX(-26px) }
+      .back, .address circle, .address path { display: none }
+      .address { transform: translateX(-102px) }
     }
   </style>
   <!-- Tab strip -->
@@ -20,17 +30,17 @@
   <g class="wide">
     <path d="M72 36q8 0 8-8V16q0-10 10-10h250q10 0 10 10v12q0 8 8 8" style="fill:white;stroke:none"/>
     <path d="M94 14h9l4 4v10H94zM103 14v5h4"/>
-    <text x="116" y="26" textLength="185" lengthAdjust="spacingAndGlyphs">Organizing bookmarks with tags</text>
+    <text x="116" y="26" textLength="190" lengthAdjust="spacingAndGlyphs">NASA’s Webb Takes Star-Filled…</text>
     <path d="M327 18l7 7m0-7-7 7M367 21h12m-6-6v12"/>
   </g>
   <g class="compact">
     <path d="M72 36q8 0 8-8V16q0-10 10-10h120q10 0 10 10v12q0 8 8 8" style="fill:white;stroke:none"/>
-    <text x="92" y="26" textLength="90" lengthAdjust="spacingAndGlyphs">Organizing bo…</text>
+    <text x="92" y="26" textLength="90" lengthAdjust="spacingAndGlyphs">NASA’s Webb…</text>
     <path d="M197 18l7 7m0-7-7 7M232 21h12m-6-6v12"/>
   </g>
   <!-- Omnibox and navigation -->
   <rect y="36" width="100%" height="40" fill="white"/>
-  <path d="M27 56H14l6-6m-6 6 6 6"/>
+  <path class="back" d="M27 56H14l6-6m-6 6 6 6"/>
   <g class="wide">
     <path opacity=".45" d="M46 56h13l-6-6m6 6-6 6"/>
     <path d="M92 54a7 7 0 1 0 0 5m0-10v5h-5"/>
@@ -41,7 +51,7 @@
     <path d="M118 53h2m3 0h5m-10 6h5m3 0h2"/>
     <circle cx="121" cy="53" r="2" fill="#414549"/>
     <circle cx="125" cy="59" r="2" fill="#414549"/>
-    <text x="143" y="61">127.0.0.1</text>
+    <text x="143" y="61">science.nasa.gov<tspan class="mission-path" fill="#565a60">/missions/webb/<tspan class="article-path">nasas-webb-takes-star-filled-portrait-of-pillars-of-creation/</tspan><tspan class="ellipsis">…</tspan></tspan></text>
   </g>
   <!-- Anchor the controls to the right edge at every frame width. -->
   <svg x="100%" overflow="visible">
