@@ -2174,7 +2174,8 @@ code {
 .setup-guide form input { min-width: 0; padding: 10px; }
 .setup-guide form button { cursor: pointer; padding: 10px 16px; margin-inline-end: 8px; }
 
-/* Keep the presets alongside their own editor, including in the Regex tab. */
+/* Use the card width: the sidebar can change the space available at the same viewport size. */
+.config-card[aria-labelledby="automatic-heading"] { container: automatic / inline-size; }
 .config-url-rules {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(255px, 30%);
@@ -2184,7 +2185,7 @@ code {
   min-width: 0;
 }
 .rule-editor, .rule-presets { padding: 16px 18px; min-width: 0; }
-.rule-heading, .rule-heading h3, .rule-preset, .config-rule-toolbar, .rule-chips {
+.rule-heading, .rule-heading h3, .rule-preset, .rule-chips {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2199,7 +2200,7 @@ code {
 .rule-editor p { margin: 4px 0 0; color: var(--ab-ink-3); }
 .rule-editor p[role="alert"] { color: var(--ab-oxblood); }
 .rule-editor [role="tablist"] { display: flex; background: var(--ab-paper-2); border: 1px solid var(--ab-rule); border-radius: 8px; padding: 3px; max-width: 100%; }
-.rule-editor button, .rule-editor select { font-size: 12px; min-height: 32px; }
+.rule-editor button { font-size: 12px; min-height: 32px; }
 .rule-editor [role="tab"] { min-height: 28px; border-color: transparent; background: transparent; color: var(--ab-ink-3); box-shadow: none; }
 .rule-editor [role="tab"][aria-selected="true"] { color: var(--ab-oxblood); background: var(--ab-vellum); border-color: var(--ab-rule); box-shadow: var(--ab-shadow-1); }
 .rule-editor textarea {
@@ -2216,14 +2217,9 @@ code {
   box-shadow: var(--ab-shadow-inset);
 }
 .rule-editor textarea:focus { outline: 3px solid var(--ab-oxblood-wash); border-color: var(--ab-oxblood); }
-.config-rule-toolbar { margin-top: 10px; }
-.config-rule-toolbar span { color: var(--ab-ink-3); margin-inline-end: auto; }
-.config-rule-toolbar select { max-width: 100%; }
-.config-rule-toolbar button:first-of-type:enabled { background: var(--ab-oxblood); border-color: var(--ab-oxblood); color: var(--ab-vellum); }
 .rule-chips { margin-bottom: 10px; max-height: 144px; overflow-y: auto; padding: 2px; }
 .rule-chips button { max-width: 100%; padding: 4px 8px; min-height: 28px; border-radius: 14px; }
 .rule-chips bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rule-chips small { color: var(--ab-ink-3); font-weight: 400; }
 .rule-chips svg { flex-shrink: 0; }
 .rule-presets { background: var(--ab-paper-2); border-inline-start: 1px solid var(--ab-rule); border-start-end-radius: 9px; border-end-end-radius: 9px; display: flex; flex-direction: column; }
 .rule-presets input[type="search"] { width: 100%; min-width: 0; margin-bottom: 6px; font-size: 12px; }
@@ -2245,14 +2241,14 @@ label.rule-preset { cursor: pointer; }
   display: inline-block; width: 9em; height: .65em; vertical-align: middle;
   background: currentColor; opacity: .45; filter: blur(4px);
 }
-@media (max-width: 820px) {
+@container automatic (max-width: 539px) {
   .config-url-rules { grid-template-columns: minmax(0, 1fr); }
   .rule-presets { border: 0; border-top: 1px solid var(--ab-rule); border-radius: 0 0 9px 9px; }
   .rule-editor, .rule-presets { padding: 12px; }
 }
 @media (max-width: 540px) {
-  .rule-heading [role="tablist"], .config-rule-toolbar select { width: 100%; }
-  .rule-heading [role="tab"], .config-rule-toolbar button { flex: 1; padding-inline: 5px; }
+  .rule-heading [role="tablist"] { width: 100%; }
+  .rule-heading [role="tab"] { flex: 1; padding-inline: 5px; }
   .rule-heading [role="tab"] { min-height: 34px; }
   .rule-editor textarea, .rule-presets input[type="search"] { font-size: 16px; }
 }
