@@ -1,0 +1,21 @@
+docs/chrome/description.ar.md
+  s_71f532d7262f2c::t_204b5ac236b31e 9
+docs/chrome/listing.json
+  s_71f532d7262f2c::t_27f633e3cba64a 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "966e6c81eb9a148f3c53e1ea2e30919a5214db53",
+  "prompts": {},
+  "sessions": {
+    "s_71f532d7262f2c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c2e-4328-7151-b1c1-38a9e8f8e120",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
