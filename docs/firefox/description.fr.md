@@ -1,0 +1,18 @@
+- 📸 Enregistrez la page en cours depuis la barre d’outils, avec un raccourci clavier ou par clic droit.
+- 🏛️ Envoyez des liens à votre serveur ArchiveBox pour retrouver les pages même si elles changent.
+- 🏷️ Recherchez, triez et classez vos liens par étiquette.
+- ⚙️ Archivez automatiquement les pages selon les règles d’inclusion et d’exclusion que vous définissez.
+- 📥 Sélectionnez les liens à importer en bloc depuis vos favoris ou votre historique.
+- 🖼️ Conservez des captures d’écran sur votre appareil. Autorisez la capture de la page entière si vous le souhaitez.
+- 📑 Enregistrez des copies HTML avec l’extension facultative SingleFile.
+- 📤 Exportez les liens en CSV ou JSON, les captures en PNG et les pages en HTML. Regroupez le tout dans une archive ZIP.
+- 👤 Sélectionnez les cookies et les paramètres à synchroniser avec un profil d’authentification pour les sites qui demandent une connexion.
+- 🧹 Réglez la durée de conservation des copies locales ou supprimez-les après leur envoi au serveur.
+- 🌐 L’extension est disponible en français, allemand, anglais, arabe, chinois simplifié, espagnol et russe.
+- 🔑 Connectez-vous à votre serveur ArchiveBox avec son adresse et votre clé API.
+- 🔓 Logiciel libre et gratuit, sans suivi d’utilisation. Vos archives restent sur votre appareil ou sur le serveur de votre choix.
+
+- 🌍 Site et configuration: https://extension.archivebox.io/
+- 💻 Code source: https://github.com/ArchiveBox/archivebox-browser-extension
+- 🐛 Aide et signalement de problèmes: https://github.com/ArchiveBox/archivebox-browser-extension/issues
+- 🔒 Confidentialité: https://github.com/ArchiveBox/archivebox-browser-extension/blob/main/PRIVACY.md

@@ -7,6 +7,15 @@ on:
         description: Submit the tested version to Chrome, Firefox, and Edge stores
         type: boolean
         default: false
+      store:
+        description: Limit submission to one store when updating a listing
+        type: choice
+        options: [all, chrome, edge, firefox]
+        default: all
+      draft:
+        description: Upload a Chrome or Edge draft for dashboard edits before review
+        type: boolean
+        default: false
       tested_sha:
         description: Exact version-tagged commit with successful full CI
         type: string
@@ -50,6 +59,8 @@ jobs:
         env:
           TESTED_SHA: ${{ github.event.workflow_run.head_sha || inputs.tested_sha }}
           EVENT_NAME: ${{ github.event_name }}
+          DRAFT: ${{ inputs.draft }}
+          STORE: ${{ inputs.store }}
           GH_TOKEN: ${{ github.token }}
         run: |
           [[ "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -66,6 +77,10 @@ jobs:
               --jq '.workflow_runs[] | select(.head_sha == env.CI_SHA and .event == "push" and .status == "completed" and .conclusion == "success") | .id'
           }
           if test "$EVENT_NAME" = workflow_dispatch; then
+            if [[ "$DRAFT" == true && "$STORE" != chrome && "$STORE" != edge ]]; then
+              echo 'Select Chrome or Edge for a dashboard draft.' >&2
+              exit 1
+            fi
             test "$(git rev-list -n 1 "v$VERSION")" = "$TESTED_SHA"
             qualified="$(successful_push_ci "$TESTED_SHA")"
             test -n "$qualified" || { echo 'No successful push CI run for the exact tagged commit.' >&2; exit 1; }
@@ -202,6 +217,13 @@ jobs:
         run: pnpm exec playwright test tests/safari-import.test.ts tests/options-responsive.test.ts tests/retention.test.ts tests/server_registry.test.ts
       - name: Verify local capture and reject unconfirmed submissions
         run: pnpm exec playwright test tests/popup.test.ts --grep 'action popup saves MHTML|HTTP 200 from a normal website'
+      - name: Check packaged translations against the release listings
+        run: |
+          # Listing edits can follow a tested tag. Use the workflow revision for
+          # publisher copy without changing any of the already-built packages.
+          git fetch origin "$GITHUB_SHA"
+          git restore --source="$GITHUB_SHA" -- scripts/check-store-locales.mjs docs/{shared,chrome,edge,firefox,safari}
+          node scripts/check-store-locales.mjs chrome edge firefox safari
       - name: Verify package versions and source bundle
         shell: bash
         env:
@@ -238,7 +260,7 @@ jobs:
           retention-days: 90
 
   chrome:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores && (inputs.store == 'all' || inputs.store == 'chrome')
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -269,7 +291,7 @@ jobs:
       - name: Submit Chrome package
         id: submit
         continue-on-error: true
-        run: pnpm submit:chrome
+        run: pnpm submit:chrome ${{ inputs.draft && '--chrome-skip-submit-review' || '' }}
         env:
           CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
           CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
@@ -283,7 +305,7 @@ jobs:
           RESULT: ${{ steps.submit.outcome }}
         run: |
           sha256sum .output/archivebox-browser-extension-"$VERSION"-chrome.zip > chrome.sha256
-          printf 'store=chrome\nversion=%s\nrelease_sha=%s\nsubmit_result=%s\n' "$VERSION" "$RELEASE_SHA" "$RESULT" > chrome-receipt.txt
+          printf 'store=chrome\ndraft=${{ inputs.draft }}\nversion=%s\nrelease_sha=%s\nsubmit_result=%s\n' "$VERSION" "$RELEASE_SHA" "$RESULT" > chrome-receipt.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -296,7 +318,7 @@ jobs:
         run: exit 1
 
   firefox:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores && (inputs.store == 'all' || inputs.store == 'firefox')
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -357,7 +379,7 @@ jobs:
   # accept listing images through their publisher dashboards.
   firefox_screenshots:
     needs: [package, firefox]
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores && (inputs.store == 'all' || inputs.store == 'firefox')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -370,14 +392,14 @@ jobs:
         env:
           RELEASE_SHA: ${{ needs.package.outputs.release_sha }}
           GH_TOKEN: ${{ github.token }}
-      - name: Update Firefox screenshots and localized captions
+      - name: Update Firefox listing, screenshots and localized captions
         run: uv run scripts/submit-firefox-screenshots.py docs/site/screenshots --publish
         env:
           FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
           FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
 
   edge:
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_stores && (inputs.store == 'all' || inputs.store == 'edge')
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -408,7 +430,7 @@ jobs:
       - name: Submit Edge package
         id: submit
         continue-on-error: true
-        run: pnpm submit:edge
+        run: pnpm submit:edge ${{ inputs.draft && '--edge-skip-submit-review' || '' }}
         env:
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
@@ -422,7 +444,7 @@ jobs:
           RESULT: ${{ steps.submit.outcome }}
         run: |
           sha256sum .output/archivebox-browser-extension-"$VERSION"-edge.zip > edge.sha256
-          printf 'store=edge\nversion=%s\nrelease_sha=%s\nsubmit_result=%s\n' "$VERSION" "$RELEASE_SHA" "$RESULT" > edge-receipt.txt
+          printf 'store=edge\ndraft=${{ inputs.draft }}\nversion=%s\nrelease_sha=%s\nsubmit_result=%s\n' "$VERSION" "$RELEASE_SHA" "$RESULT" > edge-receipt.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

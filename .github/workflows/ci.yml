@@ -65,6 +65,8 @@ jobs:
       - run: pnpm compile
       - name: Build production store bundle
         run: pnpm exec wxt zip -b ${{ matrix.browser }} --mv3
+      - name: Check packaged translations and store listings
+        run: node scripts/check-store-locales.mjs ${{ matrix.browser }}
       - uses: ./.github/actions/setup-browser
         if: matrix.browser == 'chrome'
       - name: Test real extension and ArchiveBox API flows

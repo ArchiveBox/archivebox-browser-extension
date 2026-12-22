@@ -1,0 +1,14 @@
+- Speichere Links aus Safari, Mail, Nachrichten und anderen Apps über das Teilen-Menü.
+- Durchsuche dein Archiv und ordne gespeicherte Seiten mit Tags.
+- Speichere Links und durchsuche dein Archiv mit Kurzbefehlen oder Siri.
+- Wähle ein Profil für Seiten, die eine Anmeldung erfordern.
+- Verbinde dich über die Serveradresse und deinen API-Schlüssel mit deinem ArchiveBox-Server.
+- Speichere Seiten direkt in Safari mit der integrierten ArchiveBox-Erweiterung.
+- Die Erweiterung ist auf Deutsch, Arabisch, Englisch, Französisch, Russisch, Spanisch und vereinfachtem Chinesisch verfügbar.
+- Kostenlos und quelloffen, ohne Nutzungsanalyse. Dein Archiv bleibt auf deinem Gerät oder auf dem Server deiner Wahl.
+
+- App-Website: https://app.archivebox.io/
+- Einrichtung der Erweiterung: https://extension.archivebox.io/
+- Quellcode der App: https://github.com/ArchiveBox/ios-archivebox
+- Quellcode der Erweiterung: https://github.com/ArchiveBox/archivebox-browser-extension
+- Hilfe: https://github.com/ArchiveBox/ios-archivebox/issues

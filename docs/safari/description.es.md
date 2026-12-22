@@ -3,11 +3,9 @@
 - Busca, ordena, etiqueta y gestiona tus URL guardadas en un solo lugar.
 - Archiva automáticamente las páginas que coincidan con tus patrones de URL, con listas de inclusión y exclusión.
 - Conserva capturas locales, incluidas capturas de página completa cuando concedas el permiso.
-- Guarda copias HTML con la extensión opcional SingleFile instalada y conectada.
-- Exporta URL como CSV o JSON, capturas como PNG, páginas como HTML, o todo junto en un ZIP.
 - Elige las cookies y los ajustes del navegador que quieras sincronizar con un perfil de autenticación de ArchiveBox para sitios que requieren iniciar sesión.
 - Elige cuánto tiempo conservar las copias locales, incluida su eliminación después de enviarlas correctamente a tu servidor.
-- Usa la extensión en inglés, español o chino simplificado.
+- Usa la extensión en alemán, árabe, chino simplificado, español, francés, inglés o ruso.
 - Conecta con la URL y la clave API de tu servidor ArchiveBox; las funciones del servidor requieren que sea accesible.
 - Gratis y de código abierto. Sin analítica del desarrollador; tu archivo permanece local o se envía al servidor que configures.
 

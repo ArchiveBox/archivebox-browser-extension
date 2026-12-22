@@ -4,7 +4,7 @@
 - Elige un perfil para las páginas que requieren iniciar sesión.
 - Conecta con tu propio servidor ArchiveBox mediante su URL y clave API. El servidor debe estar accesible para guardar nuevos enlaces y explorar tu colección.
 - Guarda páginas directamente desde Safari con la extensión ArchiveBox incluida.
-- Usa la extensión de Safari en inglés, español o chino simplificado.
+- Usa la extensión de Safari en alemán, árabe, chino simplificado, español, francés, inglés o ruso.
 - Gratis y de código abierto, sin analítica del desarrollador ni cuenta en la nube obligatoria.
 
 - Sitio web de la app: https://app.archivebox.io/

@@ -1,12 +1,14 @@
 # /// script
 # dependencies = ["PyJWT==2.10.1", "requests==2.32.5", "Pillow>=11"]
 # ///
-"""Replace the ArchiveBox AMO previews only after verifying their replacements."""
+"""Publish the localized ArchiveBox AMO listing and verify its shared previews."""
 
 import argparse
+import html
 import io
 import json
 import os
+import re
 import time
 import uuid
 from pathlib import Path
@@ -29,6 +31,8 @@ def amo(method, path="", **kwargs):
     response = requests.request(
         method, ADDON + path, headers={"Authorization": f"JWT {token}"}, timeout=45, **kwargs
     )
+    if response.status_code == 400:
+        raise ValueError(f"AMO rejected {method} {path}: {response.text[:500]}")
     response.raise_for_status()
     if response.content:
         return response.json()
@@ -48,13 +52,66 @@ def matches(item, image):
     return remote.size == image.size and remote.tobytes() == image.tobytes()
 
 
+def update_listing(metadata, publish):
+    fields = {key: {} for key in ("name", "summary", "description")}
+    for locale, code in metadata["storeLocales"].items():
+        copy = metadata["locales"][locale]
+        for key in fields:
+            fields[key][code] = copy[key]
+
+    # AMO rejects ar in translated fields (olympia/core/languages.py,
+    # PROD_LANGUAGES). Include Arabic in the default page served to those
+    # browsers until Mozilla enables a separate Arabic storefront.
+    fields["description"]["en-US"] += "\n\nالعربية\n\n" + fields["description"]["ar"]
+    for translations in fields.values():
+        del translations["ar"]
+
+    # AMO renders Markdown and rewrites links. Compare the visible list
+    # content, accounting for stripped emoji variation selectors.
+    def visible(value):
+        value = html.unescape(re.sub(r"<[^>]+>", "", value)).replace("\ufe0f", "")
+        return "".join(line.removeprefix("- ").strip() for line in value.splitlines())
+
+    def differences(addon):
+        return [
+            (key, code)
+            for key, translations in fields.items()
+            for code, value in translations.items()
+            if visible((addon[key] or {}).get(code, "")) != visible(value)
+        ]
+
+    changed = differences(amo("GET"))
+    if changed:
+        print("Updating" if publish else "Would update", changed, flush=True)
+        if not publish:
+            return
+        amo("PATCH", json=fields)
+        remaining = differences(amo("GET"))
+        if remaining:
+            raise ValueError(f"AMO listing differs after update: {remaining}")
+    print("Verified Firefox listing", list(fields["name"]))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("gallery", type=Path)
     parser.add_argument("--publish", action="store_true")
     args = parser.parse_args()
-    listing = json.loads((DOCS / "listing.json").read_text())["screenshots"]
-    managed = [row["caption"] for row in listing]
+    metadata = json.loads((DOCS / "listing.json").read_text())
+    listing = metadata["screenshots"]
+
+    for row in listing:
+        caption = row["caption"]
+        caption["en-US"] += " / " + caption.pop("ar")
+
+    def managed(caption, target):
+        # Older previews have only the original three translations. Require
+        # all three plus an exact match for every other existing translation.
+        if not caption or not {"en-US", "es-ES", "zh-CN"} <= caption.keys():
+            return False
+        original = dict(target, **{"en-US": target["en-US"].split(" / ")[0]})
+        return caption.items() <= original.items() or caption.items() <= target.items()
+
     if len(listing) != 5 or len({row["feature"] for row in listing}) != 5:
         raise ValueError("Expected five distinct Firefox screenshots")
     manifest = json.loads((args.gallery / "manifest.json").read_text())
@@ -71,9 +128,13 @@ def main():
             raise ValueError(f"Missing desktop capture: {name}")
         with Image.open(args.gallery / name) as png:
             png.verify()
+    update_listing(metadata, args.publish)
     old = previews()
     # Avoid removing unrelated, manually added previews.
-    remove = {key for key, row in old.items() if row["caption"] in managed}
+    remove = {
+        key for key, row in old.items()
+        if any(managed(row["caption"], target["caption"]) for target in listing)
+    }
     desired = {}
     for position, row in enumerate(listing):
         file = args.gallery / (row["feature"] + "-desktop.png")
@@ -82,7 +143,7 @@ def main():
             (
                 key
                 for key in old
-                if old[key]["caption"] in (None, row["caption"])
+                if (old[key]["caption"] is None or managed(old[key]["caption"], row["caption"]))
                 and old[key]["position"] == position
                 and matches(old[key], image)
             ),

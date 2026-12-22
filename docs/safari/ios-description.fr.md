@@ -1,0 +1,14 @@
+- Enregistrez des liens depuis Safari, Mail, Messages et d’autres apps avec le menu de partage.
+- Parcourez vos pages archivées, lancez une recherche et classez les pages par étiquette.
+- Enregistrez des liens et recherchez des pages avec Raccourcis ou Siri.
+- Choisissez un profil pour les sites qui demandent une connexion.
+- Connectez-vous à votre serveur ArchiveBox avec son adresse et votre clé API.
+- Enregistrez les pages directement dans Safari avec l’extension ArchiveBox incluse.
+- L’extension est disponible en français, allemand, anglais, arabe, chinois simplifié, espagnol et russe.
+- Logiciel libre et gratuit, sans suivi d’utilisation. Vos archives restent sur votre appareil ou sur le serveur de votre choix.
+
+- Site de l’app: https://app.archivebox.io/
+- Configuration de l’extension: https://extension.archivebox.io/
+- Code source de l’app: https://github.com/ArchiveBox/ios-archivebox
+- Code source de l’extension: https://github.com/ArchiveBox/archivebox-browser-extension
+- Aide: https://github.com/ArchiveBox/ios-archivebox/issues

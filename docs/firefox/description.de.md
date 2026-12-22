@@ -1,0 +1,18 @@
+- 📸 Speichere die aktuelle Seite per Symbolleiste, Tastenkürzel oder Rechtsklick.
+- 🏛️ Sende Links an deinen ArchiveBox-Server, um Webseiten auch nach Änderungen wiederzufinden.
+- 🏷️ Durchsuche und sortiere deine gespeicherten Links und ordne sie mit Tags.
+- ⚙️ Lege anhand von URL-Mustern fest, welche Seiten automatisch archiviert oder ausgeschlossen werden.
+- 📥 Wähle mehrere Links aus deinem Verlauf oder deinen Lesezeichen aus und importiere sie gemeinsam.
+- 🖼️ Speichere Screenshots lokal. Mit deiner Erlaubnis kann die gesamte Seite aufgenommen werden.
+- 📑 Speichere HTML-Kopien mit der optionalen Erweiterung SingleFile.
+- 📤 Exportiere Links als CSV oder JSON, Screenshots als PNG und Seiten als HTML. Lade alles zusammen als ZIP-Datei herunter.
+- 👤 Wähle für Seiten mit Anmeldung aus, welche Cookies und Browsereinstellungen du mit einem Anmeldeprofil synchronisieren möchtest.
+- 🧹 Lege fest, wie lange lokale Kopien gespeichert bleiben oder lösche sie nach erfolgreicher Übertragung an den Server.
+- 🌐 Die Erweiterung ist auf Deutsch, Arabisch, Englisch, Französisch, Russisch, Spanisch und vereinfachtem Chinesisch verfügbar.
+- 🔑 Verbinde dich über die Serveradresse und deinen API-Schlüssel mit deinem ArchiveBox-Server.
+- 🔓 Kostenlos und quelloffen, ohne Nutzungsanalyse. Dein Archiv bleibt auf deinem Gerät oder auf dem Server deiner Wahl.
+
+- 🌍 Website und Einrichtung: https://extension.archivebox.io/
+- 💻 Quellcode: https://github.com/ArchiveBox/archivebox-browser-extension
+- 🐛 Hilfe und Fehlermeldungen: https://github.com/ArchiveBox/archivebox-browser-extension/issues
+- 🔒 Datenschutz: https://github.com/ArchiveBox/archivebox-browser-extension/blob/main/PRIVACY.md

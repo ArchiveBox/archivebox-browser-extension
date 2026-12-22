@@ -3,11 +3,9 @@
 - Search, sort, tag, and manage your saved URLs in one place.
 - Automatically archive pages that match your chosen URL patterns, with allowlists and denylists.
 - Keep local screenshots, including full-page captures when permission is granted.
-- Save HTML copies with the optional SingleFile extension installed and connected.
-- Export saved URLs as CSV or JSON, screenshots as PNG, page captures as HTML, or everything together in a ZIP.
 - Choose cookies and browser settings to sync to an ArchiveBox authentication profile for sites that require a login.
 - Choose how long to keep local copies, including cleanup after successful submission to your server.
-- Use the extension in English, Spanish, or Simplified Chinese.
+- Use the extension in Arabic, English, French, German, Russian, Simplified Chinese, or Spanish.
 - Connect with your ArchiveBox server URL and API key; server features require a reachable server.
 - Free and open source. No developer analytics; your archive stays local or goes to the server you configure.
 

@@ -4,7 +4,7 @@
 - Choose a persona for pages that require a login.
 - Connect to your own ArchiveBox server with its URL and API key. A reachable server is required to save new links and browse your collection.
 - Save pages directly from Safari with the included ArchiveBox extension.
-- Use the Safari extension in English, Spanish, or Simplified Chinese.
+- Use the Safari extension in Arabic, English, French, German, Russian, Simplified Chinese, or Spanish.
 - Free and open source, with no developer analytics or required cloud account.
 
 - App website: https://app.archivebox.io/
