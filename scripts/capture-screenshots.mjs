@@ -18,7 +18,27 @@ const articleUrl = 'https://science.nasa.gov/missions/webb/nasas-webb-takes-star
 const articleTitle = 'NASA’s Webb Takes Star-Filled Portrait of Pillars of Creation';
 await mkdir(staging);
 const sizes = [{ name: 'desktop', width: 1600, height: 1000 }, { name: 'tablet', width: 1024, height: 1366 }, { name: 'mobile', width: 390, height: 844 }];
-const titles = ['Preserving the open web', 'A practical guide to personal archives', 'Research notes and reading lists', 'Digital gardens that last', 'Building a searchable knowledge library', 'Web history as a personal resource', 'Open formats for long term storage', articleTitle, 'Saving documentation for offline use', 'Archiving photographs and illustrations', 'A collection of independent publishing', 'Keeping context with browser captures', 'Preserving community knowledge', 'Reading the web at your own pace', 'An introduction to public archives', 'Designing a resilient digital library'];
+// Public bookmarks keep the saved URL shots independent of the temporary
+// server used for browser history and cookie import.
+const bookmarks = [
+  ['Solar System Exploration', 'solar-system/'],
+  ['James Webb Space Telescope', 'mission/webb/'],
+  ['Hubble Space Telescope', 'mission/hubble/'],
+  ['Sun', 'sun/'],
+  ['Mercury', 'mercury/'],
+  ['Venus', 'venus/'],
+  ['Earth', 'earth/'],
+  [articleTitle, articleUrl],
+  ["Earth's Moon", 'moon/'],
+  ['Mars', 'mars/'],
+  ['Jupiter', 'jupiter/'],
+  ['Saturn', 'saturn/'],
+  ['Uranus', 'uranus/'],
+  ['Neptune', 'neptune/'],
+  ['Exoplanets', 'exoplanets/'],
+  ['Universe', 'universe/'],
+].map(([title, path]) => ({ title, url: new URL(path, 'https://science.nasa.gov/').href }));
+const titles = ['Preserving the open web', 'A practical guide to personal archives', 'Research notes and reading lists', 'Digital gardens that last', 'Building a searchable knowledge library', 'Web history as a personal resource', 'Open formats for long term storage'];
 const server = createServer((req, res) => {
   const index = Number(new URL(req.url, 'http://localhost').pathname.split('/').at(-1)) || 0;
   const title = titles[index % titles.length];
@@ -56,6 +76,7 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
   // Capturing a background tab can stall Chromium's compositor on Linux.
   await page.bringToFront();
   await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
+  const viewportOnly = id === 'edit-tags' || id === 'export-menu';
   const popupScreen = id.startsWith('popup') ? await page.context().newCDPSession(page) : null;
   for (const size of sizes) {
     await page.setViewportSize({ width: size.width, height: size.height });
@@ -72,8 +93,12 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
         x: 0, y: 0, width: el.offsetWidth, height: el.scrollHeight > el.offsetHeight ? el.scrollHeight + 8 : el.offsetHeight,
       }));
       await page.screenshot({ path: path.join(staging, file), clip, animations: 'disabled' });
-    } else await page.screenshot({ path: path.join(staging, file), fullPage: true, animations: 'disabled' });
+    } else {
+      // Popovers belong to the visible viewport, even with many rows below it.
+      await page.screenshot({ path: path.join(staging, file), fullPage: !viewportOnly, animations: 'disabled' });
+    }
     const png = await readFile(path.join(staging, file));
+    if (viewportOnly) expect(png.readUInt32BE(20)).toBe(size.height);
     // Pages can serve an older PNG during a deploy even when the dimensions match.
     const sha256 = createHash('sha256').update(png).digest('hex');
     entry.images.push({ ...size, file, sha256, imageWidth: png.readUInt32BE(16), imageHeight: png.readUInt32BE(20) });
@@ -90,23 +115,23 @@ try {
   page.setDefaultTimeout(15000);
   await page.setViewportSize(sizes[0]);
   await page.goto(`chrome-extension://${id}/options.html`);
-  await page.evaluate(async ({ base, titles, articleUrl, articleTitle }) => {
+  await page.evaluate(async bookmarks => {
     const folder = await chrome.bookmarks.create({ title: 'Public web reading list' });
-    for (const [index, title] of titles.entries()) await chrome.bookmarks.create({ parentId: folder.id, title, url: title === articleTitle ? articleUrl : `${base}/reading/${index}` });
-  }, { base, titles, articleUrl, articleTitle });
+    for (const bookmark of bookmarks) await chrome.bookmarks.create({ parentId: folder.id, ...bookmark });
+  }, bookmarks);
   const article = await context.newPage();
   await article.setViewportSize(sizes[0]);
-  for (let index = 0; index < 7; index++) await article.goto(`${base}/reading/${index}`);
+  for (let index = 0; index < titles.length; index++) await article.goto(`${base}/reading/${index}`);
   const nav = name => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
   await nav('Bulk Import URLs');
   await page.getByRole('button', { name: 'Load Browser Bookmarks', exact: true }).click();
-  await expect(page.locator('.data-table tbody tr')).toHaveCount(titles.length);
+  await expect(page.locator('.data-table tbody tr')).toHaveCount(bookmarks.length);
   await page.getByPlaceholder('tags,comma,separated', { exact: true }).fill('reading,research,public-web');
   await page.getByRole('checkbox', { name: 'Select all visible import URLs' }).check();
   await capture(page, 'import-bookmarks', 'Import browser bookmarks', 'src/options/OptionsApp.tsx');
-  await page.getByRole('button', { name: `Import Selected (${titles.length})`, exact: true }).click();
+  await page.getByRole('button', { name: `Import Selected (${bookmarks.length})`, exact: true }).click();
   await nav('Saved URLs');
-  await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(titles.length);
+  await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(bookmarks.length);
   await capture(page, 'saved-urls', 'Saved URLs', 'src/options/OptionsApp.tsx');
   await page.locator('.saved-url-table thead input').check();
   await page.getByRole('button', { name: 'Export', exact: true }).click();
@@ -114,7 +139,9 @@ try {
   await capture(page, 'export-menu', 'Export saved URLs and captures', 'src/options/OptionsApp.tsx');
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   await page.getByRole('button', { name: 'Tags', exact: true }).click();
-  await expect(page.getByRole('dialog')).toBeVisible();
+  const tagEditor = page.getByRole('dialog', { name: 'Edit Tags' });
+  await expect(tagEditor.getByPlaceholder('Add tag')).toBeVisible();
+  await expect(tagEditor.locator('.archivebox-tag-chip--current')).toHaveCount(3);
   await capture(page, 'edit-tags', 'Edit tags', 'src/options/OptionsApp.tsx');
   await page.getByRole('button', { name: 'cancel', exact: true }).click();
   await nav('Configuration');

@@ -1,5 +1,5 @@
 import { useEffect, useId, useState } from 'react';
-import type { FocusEventHandler, KeyboardEventHandler, ReactNode } from 'react';
+import type { CSSProperties, FocusEventHandler, KeyboardEventHandler, ReactNode } from 'react';
 import { snapshotTags } from '../lib/models';
 import './tags.css';
 
@@ -19,6 +19,7 @@ export function TagChip({
   label,
   suffix,
   title,
+  style,
   variant = 'current',
   onClick,
   onRemove,
@@ -27,6 +28,7 @@ export function TagChip({
   label: string;
   suffix?: string;
   title?: string;
+  style?: CSSProperties;
   variant?: TagChipVariant;
   onClick?: () => void;
   onRemove?: () => void;
@@ -49,10 +51,10 @@ export function TagChip({
   }
 
   return (
-    <span className={className} title={title}>
+    <span className={className} title={title ?? label} style={style}>
       {content}
       {onRemove && (
-        <button className="archivebox-tag-chip__remove" onClick={onRemove} title={removeTitle} type="button">
+        <button className="archivebox-tag-chip__remove" onClick={onRemove} title={removeTitle} aria-label={removeTitle} type="button">
           ×
         </button>
       )}
@@ -102,6 +104,12 @@ export function TagInputChip({
     setSelectedSuggestionIndex(-1);
   }, [suggestions.length, value]);
 
+  useEffect(() => {
+    if (selectedSuggestionIndex >= 0) {
+      document.getElementById(`${listboxId}-${selectedSuggestionIndex}`)?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [listboxId, selectedSuggestionIndex]);
+
   function commitTag(tag?: string) {
     const nextTag = (tag ?? (selectedSuggestionIndex >= 0 ? suggestions[selectedSuggestionIndex] : value) ?? '').trim();
     if (nextTag) onCommit?.(nextTag);
@@ -114,12 +122,17 @@ export function TagInputChip({
         value={value}
         placeholder={placeholder}
         autoFocus={autoFocus}
-        aria-autocomplete={showSuggestions ? 'list' : undefined}
+        role="combobox"
+        aria-label={placeholder}
+        autoComplete="off"
+        aria-autocomplete="list"
         aria-controls={showSuggestions ? listboxId : undefined}
-        aria-expanded={showSuggestions ? true : undefined}
+        aria-expanded={showSuggestions}
+        aria-activedescendant={showSuggestions && selectedSuggestionIndex >= 0 ? `${listboxId}-${selectedSuggestionIndex}` : undefined}
         onBlur={onBlur}
         onChange={(event) => onChange(event.currentTarget.value)}
         onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return;
           if (event.key === 'ArrowDown' && suggestions.length > 0) {
             event.preventDefault();
             setSelectedSuggestionIndex((index) => Math.min(index + 1, suggestions.length - 1));
@@ -129,7 +142,7 @@ export function TagInputChip({
           } else if (event.key === 'Tab' && selectedSuggestionIndex >= 0 && suggestions[selectedSuggestionIndex]) {
             event.preventDefault();
             onChange(suggestions[selectedSuggestionIndex]);
-          } else if ((event.key === 'Enter' || (commitOnSpace && event.key === ' ')) && value.trim()) {
+          } else if ((event.key === 'Enter' || (commitOnSpace && [' ', ','].includes(event.key))) && value.trim()) {
             event.preventDefault();
             commitTag();
           } else if (event.key === 'Escape' && onCancel) {
@@ -145,6 +158,8 @@ export function TagInputChip({
           {suggestions.map((tag, index) => (
             <button
               key={tag}
+              id={`${listboxId}-${index}`}
+              tabIndex={-1}
               className={index === selectedSuggestionIndex ? 'selected' : ''}
               role="option"
               aria-selected={index === selectedSuggestionIndex}

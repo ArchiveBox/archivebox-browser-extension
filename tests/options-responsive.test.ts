@@ -1,4 +1,4 @@
-import { launchExtension, seedSnapshots } from './helpers/extension';
+import { launchExtension, readSnapshots, seedSnapshots } from './helpers/extension';
 import { expect, test, type Page } from '@playwright/test';
 import type { Snapshot } from '../src/lib/types';
 
@@ -80,10 +80,23 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
       await expect(page.getByRole('menu')).toBeVisible();
       await expectPageFits(page);
       await page.getByRole('button', { name: 'Export', exact: true }).click();
-      await page.getByRole('button', { name: 'Tags', exact: true }).click();
-      await expect(page.getByRole('dialog')).toBeVisible();
+      const tags = page.getByRole('button', { name: 'Tags', exact: true });
+      await tags.click();
+      const editor = page.getByRole('dialog', { name: 'Edit Tags' });
+      await expect(editor).toBeVisible();
+      expect(await editor.evaluate(node => node.matches(':popover-open') && !node.matches(':modal'))).toBe(true);
+      await expect(editor.getByPlaceholder('Add tag')).toBeFocused();
+      const trigger = (await tags.boundingBox())!;
+      const panel = (await editor.boundingBox())!;
+      expect(panel.y - (trigger.y + trigger.height)).toBeGreaterThanOrEqual(0);
+      expect(panel.y - (trigger.y + trigger.height)).toBeLessThanOrEqual(10);
+      await expect(editor).toBeInViewport({ ratio: 1 });
+      await expect(editor.locator('.archivebox-tag-chip--current')).toHaveCount(2);
+      expect(await editor.locator('.archivebox-tag-chip--current').first().evaluate(el => getComputedStyle(el).backgroundColor))
+        .toEqual(await page.locator('.saved-url-tags .archivebox-tag-chip--current').first().evaluate(el => getComputedStyle(el).backgroundColor));
       await expectPageFits(page);
       await page.getByRole('button', { name: 'cancel', exact: true }).click();
+      await expect(editor).toBeHidden();
       await page.screenshot({ path: testInfo.outputPath(`saved-urls-${width}.png`), fullPage: true });
       if (width === 320 || width === 1280) {
         const viewerPromise = context.waitForEvent('page');
@@ -178,6 +191,49 @@ test('first install offers local and remote setup at phone and desktop widths', 
     }
     await page.getByRole('link', { name: /Remote server/ }).click();
     await expect(page.getByLabel('ArchiveBox Server URL', { exact: true })).toBeVisible();
+  } finally {
+    await harness.close();
+  }
+});
+
+test('bulk tag edits preserve individual tags and discard dismissed changes', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto(`chrome-extension://${harness.id}/options.html`);
+    await expect(page.locator('.saved-url-count')).toBeVisible();
+    await seedSnapshots(page, ['mars', 'jupiter', 'saturn'].map(id => ({
+      id, title: id, url: `https://science.nasa.gov/${id}/`, timestamp: new Date().toISOString(),
+      tags: id === 'saturn' ? ['astronomy'] : ['reading', id], favIconUrl: null, depth: 0,
+    })));
+    await page.reload();
+    const rows = page.locator('.saved-url-table tbody tr');
+    for (const planet of ['mars', 'jupiter']) await rows.filter({ hasText: planet }).getByRole('checkbox').check();
+    const tags = page.getByRole('button', { name: 'Tags', exact: true });
+    const editor = page.getByRole('dialog', { name: 'Edit Tags' });
+    const input = editor.getByRole('combobox');
+    await tags.click();
+    await expect(editor.locator('.archivebox-tag-chip--current')).toHaveCount(1);
+    await editor.getByTitle('Remove tag reading').click();
+    await input.press('Escape');
+    await expect(editor).toBeHidden();
+
+    await tags.click();
+    await editor.getByTitle('Remove tag reading').click();
+    await input.fill('astr');
+    await expect(editor.getByRole('option')).toHaveText('astronomy');
+    await input.press('ArrowDown');
+    await input.press('Enter');
+    await expect(editor.getByTitle('Remove tag astronomy')).toBeVisible();
+    await input.fill('nasa');
+    await editor.getByRole('button', { name: 'Save Changes' }).click();
+    await expect(editor).toBeHidden();
+    await page.reload();
+    await expect(rows).toHaveCount(3);
+    expect(Object.fromEntries((await readSnapshots(page)).map(({ id, tags }) => [id, tags]))).toEqual({
+      mars: ['mars', 'astronomy', 'nasa'], jupiter: ['jupiter', 'astronomy', 'nasa'], saturn: ['astronomy'],
+    });
   } finally {
     await harness.close();
   }

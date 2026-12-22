@@ -313,9 +313,7 @@ code {
   margin-bottom: 8px;
   border: 1px solid var(--ab-rule);
   border-radius: 6px;
-  background:
-    repeating-linear-gradient(135deg, rgba(28, 24, 20, 0.018) 0 10px, transparent 10px 20px),
-    var(--ab-paper-2);
+  background: var(--ab-paper-2);
   padding: 6px;
 }
 
@@ -1137,7 +1135,6 @@ code {
   background: rgba(90, 107, 60, 0.18);
 }
 
-.tag-line,
 .domain-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1145,8 +1142,6 @@ code {
   margin-top: 5px;
 }
 
-.tag-line b,
-.tag-line button,
 .domain-chips button {
   min-height: 22px;
   border: 1px solid var(--ab-rule-strong);
@@ -1158,85 +1153,6 @@ code {
   font-family: var(--ab-font-sans);
   font-size: 13px;
   font-weight: 600;
-}
-
-.tag-line .tag-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  height: 24px;
-  min-height: 24px;
-  border-color: var(--ab-rule-strong);
-  background: var(--ab-vellum);
-  padding: 2px 8px;
-  cursor: default;
-}
-
-.tag-line .tag-chip:hover {
-  border-color: var(--ab-oxblood);
-  background: var(--ab-oxblood-wash);
-}
-
-.tag-chip__remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  min-height: 14px;
-  margin-inline-end: -3px;
-  border: 0;
-  border-radius: 999px;
-  background: transparent;
-  color: var(--ab-oxblood);
-  padding: 0;
-  box-shadow: none;
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 800;
-  line-height: 1;
-  opacity: 0;
-}
-
-.tag-chip:hover .tag-chip__remove,
-.tag-chip__remove:focus-visible {
-  opacity: 1;
-}
-
-.tag-line .tag-chip--add {
-  width: 24px;
-  justify-content: center;
-  padding: 0;
-  cursor: pointer;
-  color: var(--ab-oxblood);
-  font-size: 15px;
-  line-height: 1;
-}
-
-.tag-line .tag-chip--editing {
-  width: 140px;
-  padding: 0 8px;
-  background: var(--ab-oxblood-wash);
-}
-
-.tag-chip--editing input {
-  width: 100%;
-  min-height: 20px;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  padding: 0;
-  color: var(--ab-ink);
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.tag-chip--editing input::placeholder {
-  font-size: inherit;
-}
-
-.tag-chip--editing input:focus {
-  box-shadow: none;
 }
 
 .tags-panel {
@@ -1578,101 +1494,137 @@ code {
   font-size: 13px;
 }
 
-.modal {
-  width: min(560px, calc(100vw - 32px));
-  max-height: calc(100vh - 32px);
-  margin: auto;
-  border: 1px solid var(--ab-rule-strong);
-  border-radius: 6px;
-  background: var(--ab-vellum);
-  padding: 18px;
-  box-shadow: 0 20px 80px rgba(28, 24, 20, 0.32);
-  overflow: auto;
-}
 
-.modal::backdrop {
-  background: rgba(28, 24, 20, 0.48);
-}
-
-.modal h2 {
-  margin: 0 0 12px;
-  color: var(--ab-ink);
-  font-family: var(--ab-font-serif);
-  font-weight: 500;
-}
-
-.modal .toolbar .archivebox-tag-chip--editing {
-  width: min(260px, 100%);
-  height: 30px;
-  min-height: 30px;
-  padding: 0 9px;
-}
-
-.modal .toolbar .archivebox-tag-chip__input {
-  height: 22px;
-  min-height: 22px;
-  font-size: 14px;
-}
-
-/* Keep the list inside the scrollable dialog even when it has six rows. */
-.modal .toolbar .archivebox-tag-chip--editing:has(.archivebox-tag-autocomplete) {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+/* Use the same pill colors, compact row sizing and centered remove control
+   as ArchiveBox admin. The extension popup has its own compact theme. */
+.app .archivebox-tag-chip--current {
+  gap: 4px;
+  background: var(--tag-bg) !important;
+  border-color: var(--tag-border);
+  color: var(--tag-fg);
+  font: 500 13px/1 var(--ab-font-sans);
+  padding: 4px 8px 4px 10px;
   height: auto;
-  padding-block: 4px;
-  border-radius: 10px;
 }
-
-.modal .archivebox-tag-autocomplete {
-  position: static;
-  width: 100%;
-  box-shadow: none;
+.app .archivebox-tag-chip--current:hover { filter: brightness(.98); }
+.app .archivebox-tag-chip--current > span { color: inherit; }
+.app .archivebox-tag-chip--current .archivebox-tag-chip__remove {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid rgb(15 23 42 / 12%);
+  background: rgb(15 23 42 / 8%) !important;
+  color: inherit;
+  font-size: 0;
 }
-
-.modal-actions {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 8px;
-  margin-top: 16px;
+.app .archivebox-tag-chip__remove::before, .app .archivebox-tag-chip__remove::after {
+  content: "";
+  position: absolute;
+  width: 8px;
+  height: 1.5px;
+  border-radius: 1px;
+  background: currentColor;
+  transform: rotate(45deg);
 }
-
-.modal-actions span {
-  color: var(--ab-ink-3);
-  font-family: var(--ab-font-mono);
-  font-size: 11px;
+.app .archivebox-tag-chip__remove::after { transform: rotate(-45deg); }
+.app .archivebox-tag-chip--current .archivebox-tag-chip__remove:is(:hover, :focus-visible) {
+  background: rgb(15 23 42 / 18%) !important;
 }
-
-.modal-button {
-  min-height: 32px;
-  padding-inline: 12px;
+.app .saved-url-tags .archivebox-tag-chip--current {
+  padding: 2px 6px 2px 8px;
+  font-size: 12px;
 }
+.app .saved-url-tags .archivebox-tag-chip__remove { width: 14px; height: 14px; }
 
-.modal-button--cancel {
-  border-color: #dfb8b8;
-  background: #f7e7e7;
-  color: var(--ab-oxblood);
-  box-shadow: none;
-  text-transform: lowercase;
-}
-
-.modal-button--cancel:hover:not(:disabled) {
-  border-color: #c98989;
-  background: #f1d7d7;
+.saved-url-toolbar button[aria-expanded="true"][aria-haspopup="dialog"] {
+  border-color: var(--ab-oxblood);
+  background: var(--ab-oxblood-wash);
   color: var(--ab-oxblood-2);
 }
-
-.modal-button--primary {
-  border-color: var(--ab-moss);
+.tag-editor {
+  position: fixed;
+  inset: auto;
+  width: min(420px, calc(100% - 16px));
+  margin: 0;
+  padding: 14px;
+  border: 1px solid var(--ab-rule-strong);
+  border-radius: 10px;
+  box-shadow: 0 6px 24px #1c181425, var(--ab-shadow-1);
+  background: var(--ab-vellum);
+  color: var(--ab-ink);
+  font: 14px/1.4 var(--ab-font-sans);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.tag-editor header, .tag-editor footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.tag-editor header { justify-content: space-between; }
+.tag-editor h2 { margin: 0; font: 600 15px/1.4 var(--ab-font-sans); }
+.tag-editor header span { color: var(--ab-ink-3); font-size: 12px; }
+.tag-editor footer { justify-content: flex-end; }
+.tag-editor footer button { min-height: 34px; padding-inline: 13px; border-radius: 6px; }
+.tag-editor footer button[type="button"] { text-transform: capitalize; }
+.tag-editor button[type="submit"] {
   background: var(--ab-moss);
-  color: var(--ab-vellum);
+  border-color: var(--ab-moss);
+  color: white;
 }
-
-.modal-button--primary:hover:not(:disabled) {
-  border-color: #42522d;
-  background: #42522d;
-  color: var(--ab-vellum);
+.tag-editor button[type="submit"]:hover { background: #42522d; }
+.tag-editor-container {
+  align-items: center;
+  margin: 12px 0;
+  padding: 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #fff;
 }
+.tag-editor-container:focus-within { border-color: #3b82f6; box-shadow: 0 0 0 3px #3b82f626; }
+.tag-editor-input {
+  width: 100%;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+}
+.tag-editor-container .archivebox-tag-chip--editing {
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  border: 0;
+  padding: 0 3px;
+  height: auto;
+  border-radius: 0;
+}
+.tag-editor-container .archivebox-tag-chip__input {
+  min-height: 30px;
+  padding: 0;
+  font: 400 14px/1.4 var(--ab-font-sans);
+}
+.tag-editor-container .archivebox-tag-chip__input::placeholder { color: #64748b; }
+.tag-editor-input > button { border-radius: 6px; }
+/* Keep matches in the popover's scroll area, above the actions. */
+.tag-editor-container .archivebox-tag-autocomplete {
+  position: static;
+  width: 100%;
+  max-height: min(210px, 32dvh);
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: #fff !important;
+}
+.tag-editor-container .archivebox-tag-autocomplete button {
+  min-height: 32px;
+  color: var(--ab-ink) !important;
+  font: 400 14px var(--ab-font-sans);
+}
+.tag-editor-container .archivebox-tag-autocomplete button:is(:hover, .selected) { background: #eef4ff !important; }
 
 .footer-links {
   justify-content: center;
@@ -1738,8 +1690,7 @@ code {
 .panel,
 .status,
 .tags-panel button,
-.domain-chips button,
-.tag-line button {
+.domain-chips button {
   overflow-wrap: anywhere;
 }
 
@@ -1823,7 +1774,6 @@ code {
 
   .section-heading,
   .toolbar > button,
-  .tag-line > button,
   .domain-chips > button {
     min-width: 0;
     max-width: 100%;
@@ -1932,18 +1882,12 @@ code {
     font-weight: 700;
   }
 
-  .modal {
-    padding: 12px;
-  }
-
-  .modal-actions {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .modal-actions span {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
+  .tag-editor { padding: 12px; }
+  .tag-editor footer button,
+  .tag-editor-input > button,
+  .tag-editor-container .archivebox-tag-autocomplete button { min-height: 42px; }
+  .tag-editor-container .archivebox-tag-chip__input { font-size: 16px; min-height: 40px; }
+  .app .tag-editor .archivebox-tag-chip__remove { width: 22px; height: 22px; }
 
   .mhtml-viewer-header {
     flex-direction: column;

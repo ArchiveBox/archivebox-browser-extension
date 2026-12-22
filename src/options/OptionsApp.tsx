@@ -2,7 +2,7 @@ import { SetupGuide } from './SetupGuide';
 import { UrlRules } from './UrlRules';
 import { localServer } from '@/src/lib/localServer';
 import { activeServer, requireServer } from '@/src/lib/server_registry';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -31,6 +31,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Zip, ZipDeflate } from 'fflate';
+import { tagColors } from './tag-colors';
 import { TagChip, TagInputChip, TagList } from '@/src/components/Tags';
 import { SnapshotSyncStatus } from '@/src/components/SnapshotSyncStatus';
 import { refreshSnapshotArtifactReceipts } from '@/src/lib/archiveboxArtifacts';
@@ -867,14 +868,16 @@ function OptionsMain() {
   const [importEndDate, setImportEndDate] = useState(dateInputValue(today));
   const [importTags, setImportTags] = useState('');
   const [editingTags, setEditingTags] = useState(false);
-  const [modalTags, setModalTags] = useState<string[]>([]);
+  const [tagDraft, setTagDraft] = useState<{ common: string[]; tags: string[] } | null>(null);
+  const [savingTags, setSavingTags] = useState(false);
   const [newTag, setNewTag] = useState('');
   const [inlineTagEditor, setInlineTagEditor] = useState<{ snapshot_id: string; value: string } | null>(null);
   const [testUrl, setTestUrl] = useState('');
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [savedUrlSortKey, setSavedUrlSortKey] = useState<SavedUrlSortKey>('date');
   const [savedUrlSortDirection, setSavedUrlSortDirection] = useState<SortDirection>('desc');
-  const tagDialogRef = useRef<HTMLDialogElement>(null);
+  const tagButton = useRef<HTMLButtonElement>(null);
+  const tagPopover = useRef<HTMLFormElement>(null);
   const browserLanguage = (() => {
     try {
       return browser.i18n?.getUILanguage?.() || navigator.language || t("Unknown");
@@ -932,23 +935,6 @@ function OptionsMain() {
       window.removeEventListener('popstate', restoreFilterFromUrl);
     };
   }, []);
-
-  useEffect(() => {
-    if (!editingTags) return;
-    const dialog = tagDialogRef.current;
-    if (!dialog) return;
-
-    function handleClose() {
-      setEditingTags(false);
-    }
-
-    dialog.addEventListener('close', handleClose);
-    if (!dialog.open) {
-      dialog.showModal();
-    }
-
-    return () => dialog.removeEventListener('close', handleClose);
-  }, [editingTags]);
 
   useEffect(() => {
     if (!highlightedSnapshotId) return;
@@ -1063,7 +1049,7 @@ function OptionsMain() {
     setHasMoreSnapshots(hasMore);
     setMatchingCount(matching);
     setSavedCount(saved);
-    if (!saved) { setModalTags([]); setEditingTags(false); }
+    if (!saved) tagPopover.current?.hidePopover();
   }, [searchText, savedUrlSort, highlightedSnapshotId]);
   useEffect(() => { void loadSnapshotWindow(savedUrlPageSize); }, [loadSnapshotWindow]);
   // Counts cover the whole collection. Paging through tags must not reset
@@ -2077,49 +2063,90 @@ function OptionsMain() {
       : { kind: 'success', text: t("Finished syncing $1 snapshots", synced) });
   }
 
-  async function openTagEditor() {
-    const common: { tags?: Set<string> } = {};
-    await selectedBatches()(async (batch) => {
+  useLayoutEffect(() => {
+    const panel = tagPopover.current;
+    const button = tagButton.current;
+    if (!editingTags || !panel || !button) return;
+
+    // The native popover floats above the table. Follow the trigger as the
+    // toolbar wraps and keep the form above the phone's on-screen keyboard.
+    const viewport = window.visualViewport;
+    const position = () => {
+      const rect = button.getBoundingClientRect();
+      const bottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight;
+      const top = Math.max(viewport?.offsetTop ?? 0, Math.min(rect.bottom + 6, bottom - 180));
+      panel.style.top = `${top}px`;
+      panel.style.maxHeight = `${bottom - top - 8}px`;
+      const left = getComputedStyle(button).direction === 'rtl' ? rect.left : rect.right - panel.offsetWidth;
+      panel.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - panel.offsetWidth - 8))}px`;
+    };
+    position();
+    window.addEventListener('scroll', position);
+    window.addEventListener('resize', position);
+    viewport?.addEventListener('resize', position);
+    viewport?.addEventListener('scroll', position);
+    return () => {
+      window.removeEventListener('scroll', position);
+      window.removeEventListener('resize', position);
+      viewport?.removeEventListener('resize', position);
+      viewport?.removeEventListener('scroll', position);
+    };
+  }, [editingTags]);
+
+  useEffect(() => {
+    if (!editingTags) return;
+    // A large selection can still be loading when the user dismisses the
+    // editor. Its result must never replace the next selection's draft.
+    let cancelled = false;
+    let common: string[] | undefined;
+    void selectedBatches()(async batch => {
       for (const snapshot of batch) {
-        common.tags = common.tags ? new Set([...common.tags].filter((tag) => snapshot.tags.includes(tag))) : new Set(snapshot.tags);
+        common = common ? common.filter(tag => snapshot.tags.includes(tag)) : snapshot.tags;
+        if (!common.length) break;
       }
+    }).then(() => {
+      if (!cancelled) setTagDraft({ common: common ?? [], tags: common ?? [] });
+    }).catch(error => {
+      if (cancelled) return;
+      tagPopover.current?.hidePopover();
+      setSavedUrlStatus({ kind: 'error', text: String(error) });
     });
-    setModalTags(common.tags ? [...common.tags] : []);
-    setNewTag('');
-    setEditingTags(true);
-  }
+    return () => { cancelled = true; };
+  }, [editingTags, selection]);
 
-  function closeTagEditor() {
-    if (tagDialogRef.current?.open) {
-      tagDialogRef.current.close('cancel');
-      return;
-    }
-    setEditingTags(false);
-  }
-
-  function addModalTag(tag: string) {
-    const nextTag = tag.trim();
-    if (!nextTag) return;
-    setModalTags((current) => [...new Set([...current, nextTag])]);
+  function addTag(tag: string) {
+    if (!tagDraft || !tag.trim()) return;
+    setTagDraft({ ...tagDraft, tags: [...new Set([...tagDraft.tags, tag.trim()])] });
     setNewTag('');
+    tagPopover.current?.querySelector('input')?.focus();
   }
 
   async function saveTagChanges() {
+    if (!tagDraft || savingTags || !selectedCount) return;
     const count = selectedCount;
+    // Only shared tags are displayed. Apply the edit to each record's own
+    // tags so saving a mixed selection cannot erase its other labels.
+    const desired = new Set(tagDraft.tags);
+    if (newTag.trim()) desired.add(newTag.trim());
+    const removed = new Set(tagDraft.common.filter(tag => !desired.has(tag)));
+    const added = [...desired].filter(tag => !tagDraft.common.includes(tag));
+    const edited = (tags: string[]) => [...new Set([...tags.filter(tag => !removed.has(tag)), ...added])];
+    setSavingTags(true);
     try {
       await selectedBatches()(async (batch) => {
         for (const snapshot of batch) {
-          if (!snapshot.remote_copies?.[server_id]?.snapshot_id) continue;
-          await syncArchiveBoxSnapshotTags(destination(), snapshot.remote_copies![server_id]!.snapshot_id!, snapshot.tags, modalTags);
+          const remoteId = snapshot.remote_copies?.[server_id]?.snapshot_id;
+          if (remoteId) await syncArchiveBoxSnapshotTags(destination(), remoteId, snapshot.tags, edited(snapshot.tags));
         }
-        await updateSnapshots(batch.map((snapshot) => snapshot.id), (snapshot) => ({ ...snapshot, tags: modalTags }));
+        await updateSnapshots(batch.map(snapshot => snapshot.id), snapshot => ({ ...snapshot, tags: edited(snapshot.tags) }));
       });
+      tagPopover.current?.hidePopover();
+      setSavedUrlStatus({ kind: 'success', text: t("Updated tags on $1 snapshots", count) });
     } catch (error) {
       setSavedUrlStatus({ kind: 'error', text: error instanceof Error ? error.message : String(error) });
-      return;
+    } finally {
+      setSavingTags(false);
     }
-    setEditingTags(false);
-    setSavedUrlStatus({ kind: 'success', text: t("Updated tags on $1 snapshots", count) });
   }
 
   async function deleteSelectedSnapshots() {
@@ -2225,9 +2252,12 @@ function OptionsMain() {
                 <Search size={14} aria-hidden="true" />
                 <input value={filterText} onChange={(event) => updateSavedUrlFilter(event.currentTarget.value)} placeholder={t("Search by URL, title, or tags")} />
               </label>
-              <button className="icon-button" disabled={!selectedCount} onClick={openTagEditor}>
+              <button className="icon-button" ref={tagButton} disabled={!selectedCount || savingTags}
+                popoverTarget="edit-tags" aria-haspopup="dialog" aria-expanded={editingTags}
+                onClick={() => setExportMenuOpen(false)}>
                 <Pencil size={14} aria-hidden="true" />
                 <span>{t("Tags")}</span>
+                <ChevronDown size={13} aria-hidden="true" />
               </button>
               <div className="export-menu">
                 <button
@@ -2262,6 +2292,35 @@ function OptionsMain() {
               </button>
               <StatusBadge status={savedUrlStatus} />
             </div>
+            <form id="edit-tags" className="tag-editor" ref={tagPopover} popover="auto" role="dialog" aria-label={t("Edit Tags")}
+              onToggle={event => {
+                setEditingTags(event.newState === 'open');
+                setTagDraft(null);
+                setNewTag('');
+              }}
+              onSubmit={event => { event.preventDefault(); void saveTagChanges(); }}>
+              <header>
+                <h2>{t("Edit Tags")}</h2>
+                <span>{t("Selected snapshots: $1", selectedCount)}</span>
+              </header>
+              {tagDraft && <>
+                <TagList className="tag-editor-container">
+                  {tagDraft.tags.map(tag => (
+                    <TagChip key={tag} label={tag} style={tagColors(tag)} removeTitle={t("Remove tag $1", tag)}
+                      onRemove={() => setTagDraft({ ...tagDraft, tags: tagDraft.tags.filter(item => item !== tag) })} />
+                  ))}
+                  <div className="tag-editor-input">
+                    <TagInputChip value={newTag} placeholder={t("Add tag")} autoFocus
+                      excludedTags={tagDraft.tags} onCommit={addTag} onChange={setNewTag} />
+                    <button type="button" disabled={!newTag.trim() || savingTags} onClick={() => addTag(newTag)}>{t("Add")}</button>
+                  </div>
+                </TagList>
+                <footer>
+                  <button type="button" popoverTarget="edit-tags" popoverTargetAction="hide">{t("cancel")}</button>
+                  <button type="submit" disabled={savingTags}>{t("Save Changes")}</button>
+                </footer>
+              </>}
+            </form>
             <div className="saved-url-table-wrap">
               <table className={hasSavedScreenshots ? 'saved-url-table saved-url-table--with-screenshots' : 'saved-url-table'}>
                 <thead>
@@ -2330,7 +2389,7 @@ function OptionsMain() {
                         <td className="saved-url-tags">
                           <TagList>
                             {snapshot.tags.map((tag) => (
-                              <TagChip key={tag} label={tag} onRemove={() => removeSnapshotTag(snapshot, tag)} removeTitle={t("Remove tag $1", tag)} />
+                              <TagChip key={tag} label={tag} style={tagColors(tag)} onRemove={() => removeSnapshotTag(snapshot, tag)} removeTitle={t("Remove tag $1", tag)} />
                             ))}
                             {inlineTagEditor?.snapshot_id === snapshot.id ? (
                               <TagInputChip
@@ -2690,31 +2749,6 @@ function OptionsMain() {
         </section>
       )}
 
-      {editingTags && (
-          <dialog className="modal" ref={tagDialogRef} aria-label={t("Edit Tags")}>
-            <h2>{t("Edit Tags")}</h2>
-            <div className="tag-line">
-              {modalTags.map((tag) => <button type="button" key={tag} onClick={() => setModalTags(modalTags.filter((item) => item !== tag))}>{tag} ×</button>)}
-            </div>
-            <div className="toolbar">
-              <TagInputChip
-                value={newTag}
-                placeholder={t("Add tag")}
-                excludedTags={modalTags}
-                onCommit={addModalTag}
-                onChange={setNewTag}
-              />
-              <button type="button" onClick={() => {
-                addModalTag(newTag);
-              }}>{t("Add")}</button>
-            </div>
-            <footer className="modal-actions">
-              <button type="button" className="modal-button modal-button--cancel" onClick={closeTagEditor}>{t("cancel")}</button>
-              <span>{t("Selected snapshots: $1", selectedCount)}</span>
-              <button type="button" className="modal-button modal-button--primary" onClick={saveTagChanges}>{t("Save Changes")}</button>
-            </footer>
-          </dialog>
-      )}
       <footer className="footer-links">
         <a href="https://github.com/ArchiveBox/archivebox-browser-extension" target="_blank" rel="noopener noreferrer">{t("Extension documentation")}</a>
         <a href="https://github.com/ArchiveBox/ArchiveBox/wiki" target="_blank" rel="noopener noreferrer">{t("ArchiveBox documentation")}</a>
