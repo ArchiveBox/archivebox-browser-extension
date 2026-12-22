@@ -2,6 +2,7 @@ import { and, asc, count, desc, eq, gt, inArray, lte, notInArray, sql, type SQL 
 import { database, type Database, type Orm } from './sqlite';
 import * as schema from './schema';
 import { archiveBoxServerUrlMatches } from './archiveboxUrlExclusions';
+import { cookieSiteDomain } from './cookieSites';
 import { capturePlugins } from './captureStatus';
 import { snapshotRelativePath } from './opfs';
 import { defaultServerPolicy, defaultServers } from './server_registry';
@@ -290,6 +291,7 @@ const localListeners = new Set<(change: SnapshotsChange) => void>();
 let channel: BroadcastChannel | undefined;
 
 function notify(ids: string[]): void {
+  domainGroups = undefined;
   channel ??= new BroadcastChannel(channelName);
   channel.postMessage({ ids });
   for (const listener of localListeners) listener({ ids });
@@ -297,9 +299,16 @@ function notify(ids: string[]): void {
 
 export function onSnapshotsChanged(listener: (change: SnapshotsChange) => void): () => void {
   const remote = new BroadcastChannel(channelName);
-  remote.onmessage = (event: MessageEvent<SnapshotsChange>) => listener(event.data);
+  remote.onmessage = (event: MessageEvent<SnapshotsChange>) => {
+    domainGroups = undefined;
+    listener(event.data);
+  };
   localListeners.add(listener);
-  return () => { remote.close(); localListeners.delete(listener); };
+  return () => {
+    remote.close();
+    localListeners.delete(listener);
+    if (!localListeners.size) domainGroups = undefined;
+  };
 }
 
 // --- Reads --------------------------------------------------------------------
@@ -324,22 +333,24 @@ export async function latestSnapshotForUrl(url: string): Promise<Snapshot | null
     { orderBy: [desc(core_snapshot.bookmarked_at)], limit: 1 }))[0] ?? null);
 }
 
-export type SnapshotQuery = { search?: string; tag?: string };
-export type TagSort = 'count' | 'name' | 'newest';
+export type SnapshotQuery = { search?: string; tag?: string; domain?: string };
+export type SidebarSort = 'count' | 'name' | 'newest';
 export type SnapshotSort = { key: 'date' | 'title'; direction: 'asc' | 'desc' };
 
 // Every whitespace-separated term must appear in the URL, title or tags as a
 // case-insensitive substring. The trigram index matches terms of 3+
 // characters; shorter terms cannot be indexed and are ignored.
-function searchFilter(query: SnapshotQuery): SQL | undefined {
+function searchFilter(query: SnapshotQuery, ids?: number[]): SQL | undefined {
   const terms = (query.search || '').split(/\s+/).filter(term => [...term].length >= 3);
   // Sidebar clicks mean exact tag membership, including short names that
   // the trigram search ignores. Use the same predicate for bulk actions.
   const tag = query.tag ? sql`EXISTS (SELECT 1 FROM core_snapshot_tags
     WHERE snapshot_id = core_snapshot.id AND tag_id = (SELECT id FROM core_tag WHERE name = ${query.tag}))` : undefined;
-  if (!terms.length) return tag;
+  // JSON keeps broad selections within SQLite's bound-parameter limit.
+  const domain = ids ? sql`core_snapshot.rowid IN (SELECT value FROM json_each(${JSON.stringify(ids)}))` : undefined;
+  if (!terms.length) return and(tag, domain);
   const match = terms.map(term => `"${term.replaceAll('"', '""')}"`).join(' ');
-  return and(tag, sql`"core_snapshot".rowid IN (SELECT rowid FROM search_index WHERE search_index MATCH ${match})`);
+  return and(tag, domain, sql`"core_snapshot".rowid IN (SELECT rowid FROM search_index WHERE search_index MATCH ${match})`);
 }
 
 // One page of snapshots for display, plus whether more follow. Pages of a
@@ -348,16 +359,45 @@ function searchFilter(query: SnapshotQuery): SQL | undefined {
 export async function listSnapshots(query: SnapshotQuery, sort: SnapshotSort, page: { offset: number; limit: number }): Promise<{ snapshots: Snapshot[]; hasMore: boolean }> {
   const [{ transaction }, config] = await Promise.all([db(), getConfig()]);
   const order = sort.direction === 'asc' ? asc : desc;
-  const rows = await transaction(tx => selectSnapshots(tx, searchFilter(query), {
+  const ids = query.domain ? await domainRows(query.domain) : undefined;
+  // IDs already follow the date index, including its tie order. Restrict
+  // the read to this page before looking up any snapshot metadata.
+  let offset = page.offset;
+  let where: SQL | undefined;
+  if (ids && !query.tag && !query.search?.trim() && sort.key === 'date') {
+    const end = Math.max(0, ids.length - offset);
+    const visible = sort.direction === 'asc' ? ids.slice(Math.max(0, end - page.limit - 1), end)
+      : ids.slice(offset, offset + page.limit + 1);
+    where = inArray(sql`rowid`, visible);
+    offset = 0;
+  } else {
+    where = searchFilter(query, ids);
+    // The date index finds a page of popular tags quickly, but looking
+    // for one old match would walk the entire history. Narrow rare tags
+    // with the existing content index, then still check exact membership.
+    if (!ids && query.tag && [...query.tag].length >= 3 && await countSnapshots({ tag: query.tag }) <= batchSize) {
+      const term = '"' + query.tag.replaceAll('"', '""') + '"';
+      where = and(where, sql`core_snapshot.rowid IN (SELECT rowid FROM search_index WHERE content MATCH ${term})`);
+    }
+  }
+  const rows = await transaction(tx => selectSnapshots(tx, where, {
     orderBy: [sort.key === 'title' ? order(sql`${core_snapshot.title} COLLATE NOCASE`) : order(core_snapshot.bookmarked_at)],
-    limit: page.limit + 1, offset: page.offset,
+    limit: page.limit + 1, offset,
   }));
   return { snapshots: rows.slice(0, page.limit).filter(snapshot => !isServerPage(snapshot.url, config)), hasMore: rows.length > page.limit };
 }
 
 export async function countSnapshots(query: SnapshotQuery = {}): Promise<number> {
   const { orm } = await db();
-  const [result] = await orm.select({ count: count() }).from(core_snapshot).where(searchFilter(query));
+  if (!query.search?.trim()) {
+    if (query.domain && !query.tag) return (await domainRows(query.domain)).length;
+    if (query.tag && !query.domain) {
+      const [tag] = await orm.select({ count: core_tag.num_snapshots }).from(core_tag).where(eq(core_tag.name, query.tag));
+      return tag?.count || 0;
+    }
+  }
+  const where = searchFilter(query, query.domain ? await domainRows(query.domain) : undefined);
+  const [result] = await orm.select({ count: count() }).from(core_snapshot).where(where);
   return result!.count;
 }
 
@@ -383,8 +423,16 @@ async function walkSnapshots(where: SQL | undefined, fn: (batch: Snapshot[]) => 
 // actions on "everything matching".
 export async function forEachSnapshot(query: SnapshotQuery, fn: (batch: Snapshot[]) => Promise<void> | void): Promise<void> {
   const config = await getConfig();
-  await walkSnapshots(searchFilter(query), async (batch) => {
-    const shown = batch.filter(snapshot => !isServerPage(snapshot.url, config));
+  const scope = query.domain;
+  await walkSnapshots(searchFilter(query, scope ? await domainRows(scope) : undefined), async (batch) => {
+    const shown = batch.filter(snapshot => {
+      if (isServerPage(snapshot.url, config)) return false;
+      if (!scope) return true;
+      // Writes can happen between batches. Recheck the live URL before
+      // including a row in a destructive action, even if its ID was reused.
+      const domain = snapshotDomain(snapshot.url);
+      return domain && (scope.startsWith('*.') ? scope === '*.' + domain.name : scope === domain.authority);
+    });
     if (shown.length) await fn(shown);
   });
 }
@@ -397,11 +445,13 @@ export async function forEachSnapshotDueForDeletion(fn: (batch: Snapshot[]) => P
   let after = '';
   for (;;) {
     const page = await transaction(async tx => {
-      const due = await tx.select({ id: core_snapshot.id }).from(core_snapshot)
+      // SQLite otherwise favors the ID order of the UNION and scans every
+      // row once a minute, blocking sidebar reads even when nothing is due.
+      const due = await tx.select({ id: sql<string>`id` }).from(sql`core_snapshot INDEXED BY core_snapshot_delete_at`)
         .where(and(lte(core_snapshot.delete_at, now), gt(core_snapshot.id, after)))
-        .union(tx.select({ id: core_archiveresult.snapshot_id }).from(core_archiveresult)
+        .union(tx.select({ id: sql<string>`snapshot_id` }).from(sql`core_archiveresult INDEXED BY core_archiveresult_delete_at`)
           .where(and(lte(core_archiveresult.delete_at, now), gt(core_archiveresult.snapshot_id, after))))
-        .orderBy(asc(core_snapshot.id)).limit(batchSize);
+        .orderBy(sql`id`).limit(batchSize);
       const ids = due.map(row => row.id);
       return { last: ids[ids.length - 1], snapshots: ids.length ? await selectSnapshots(tx, inArray(core_snapshot.id, ids)) : [] };
     });
@@ -432,9 +482,113 @@ export async function snapshotTags(value: string, excluded: string[]): Promise<s
   }
 }
 
+export type DomainCount = { name: string; count: number; children: boolean; icon?: string };
+type DomainGroup = { name: string; rows: number[]; newest: number; parent?: DomainGroup; children?: Map<string, DomainGroup> };
+let domainGroups: Promise<Map<string, DomainGroup>> | undefined;
+
+function snapshotDomain(value: string) {
+  const url = URL.parse(value);
+  if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
+  const host = url.hostname.replace(/\.+$/, '');
+  const port = url.port && url.port !== '80' && url.port !== '443' ? ':' + url.port : '';
+  return { name: cookieSiteDomain(host) + port, authority: host + port };
+}
+
+// The two covering indexes supply hosts and date order without opening
+// snapshot records. Keep just numeric rowids, never the URLs, captures or
+// titles, and discard them on writes from any extension context.
+async function readDomains(): Promise<Map<string, DomainGroup>> {
+  const { orm } = await db();
+  const groups = new Map<string, DomainGroup>();
+  const owners = new Map<number, DomainGroup>();
+  // Group repeated origins before crossing the SQLite/WASM boundary.
+  // URL still parses the authority, including IPv6, credentials and ports.
+  const origin = sql<string>`substr(url, 1, instr(substr(url, 9) || '/', '/') + 7)`;
+  const origins = await orm.select({ origin, ids: sql<string>`group_concat(rowid)` })
+    .from(core_snapshot).groupBy(origin);
+  for (const entry of origins) {
+    const domain = snapshotDomain(entry.origin);
+    if (!domain) continue;
+    const { name, authority } = domain;
+    let root = groups.get(name);
+    if (!root) {
+      root = { name, rows: [], newest: Infinity };
+      groups.set(name, root);
+    }
+    let group = root;
+    if (authority !== name) {
+      root.children ??= new Map();
+      group = root.children.get(authority) || { name: authority, rows: [], newest: Infinity, parent: root };
+      root.children.set(authority, group);
+    }
+    for (const id of entry.ids.split(',')) owners.set(Number(id), group);
+  }
+  // Walk the date index once so a click can read just one page, even
+  // when the domain contains almost the entire library.
+  const ordered = orm.select({ id: sql<number>`rowid`.as('id') }).from(core_snapshot)
+    .orderBy(desc(core_snapshot.bookmarked_at)).as('ordered');
+  const [dates] = await orm.select({ ids: sql<string | null>`group_concat(id)` }).from(ordered);
+  let rank = 0;
+  for (const id of dates?.ids?.split(',') || []) {
+    const rowid = Number(id);
+    const group = owners.get(rowid);
+    if (!group) continue;
+    const parent = group.parent;
+    if (!group.rows.length) group.newest = rank;
+    group.rows.push(rowid);
+    if (parent) {
+      if (!parent.rows.length) parent.newest = rank;
+      parent.rows.push(rowid);
+    }
+    rank++;
+  }
+  return groups;
+}
+
+function getDomainGroups() {
+  // Only keep a cache in contexts listening for other tabs' writes.
+  if (!localListeners.size) return readDomains();
+  return domainGroups ??= readDomains().catch(error => {
+    domainGroups = undefined;
+    throw error;
+  });
+}
+
+async function domainRows(scope: string): Promise<number[]> {
+  const roots = await getDomainGroups();
+  if (scope.startsWith('*.')) return roots.get(scope.slice(2))?.rows || [];
+  const domain = snapshotDomain('https://' + scope);
+  if (!domain) return [];
+  const root = roots.get(domain.name);
+  if (!root) return [];
+  if (scope !== root.name) return root.children?.get(scope)?.rows || [];
+  if (!root.children) return root.rows;
+  const children = new Set(Array.from(root.children.values()).flatMap(group => group.rows));
+  return root.rows.filter(id => !children.has(id));
+}
+
+export async function snapshotDomainCounts(limit: number, sort: SidebarSort, search = '', parent = ''): Promise<DomainCount[]> {
+  const roots = await getDomainGroups();
+  const term = search.trim().toLowerCase().replace(/^\*\./, '').replace(/:(80|443)$/, '');
+  const groups = parent ? roots.get(parent)?.children : roots;
+  if (!groups) return [];
+  const rows = Array.from(groups.values()).filter(group => group.name.includes(term) && group.rows.length)
+    .sort((a, b) => (sort === 'newest' ? a.newest - b.newest : sort === 'count' ? b.rows.length - a.rows.length : 0)
+      || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)).slice(0, limit);
+  // Fetch existing icons only for visible representatives, independently
+  // of which page of snapshots is currently shown in the main table.
+  const { orm } = await db();
+  const id = sql<number>`rowid`;
+  const icons = await orm.select({ id, icon: core_snapshot.favIconUrl }).from(core_snapshot)
+    .where(inArray(id, rows.map(row => row.rows[0]!)));
+  const byId = new Map(icons.map(row => [row.id, row.icon]));
+  return rows.map(row => ({ name: row.name, count: row.rows.length, children: Boolean(row.children?.size),
+    icon: byId.get(row.rows[0]!) || undefined }));
+}
+
 // Rank the whole collection before limiting the sidebar. The common count
 // and name views need only core_tag. Aggregate memberships only on demand.
-export async function snapshotTagCounts(limit: number, sort: TagSort = 'count', search = ''): Promise<Array<[string, number]>> {
+export async function snapshotTagCounts(limit: number, sort: SidebarSort = 'count', search = ''): Promise<Array<[string, number]>> {
   const { orm } = await db();
   const term = search.trim().toLowerCase();
   // instr treats % and _ literally. SQLite lower() only folds ASCII, so

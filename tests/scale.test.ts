@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { launchExtension } from './helpers/extension';
 
 // The store must stay fast and memory-bounded at the sizes users reach:
@@ -41,7 +41,7 @@ test(`saved URLs stay fast with ${total} snapshots`, async ({}, testInfo) => {
           const dir = `users/system/snapshots/${timestamp.slice(0, 10).replaceAll('-', '')}/site${index % 5000}.example.com/${id}`;
           snapshots.push({
             id, timestamp, url: `https://site${index % 5000}.example.com/article/${index}`,
-            title: `Article ${index} about topic ${index % 997}`, tags: [`tag${index % 50}`, index % 7 ? 'read' : 'unread'],
+            title: `Article ${index} about topic ${index % 997}`, tags: [`tag${index % 50}`, index % 7 ? 'read' : 'unread', ...(index === 0 ? ['earliest'] : [])],
             depth: 0, favIconUrl: null, created_by_username: 'system',
             viewport_screenshot: { storage: 'opfs', path: `${dir}/chrome_extension_viewport/screenshot.png`, mimeType: 'image/png', capturedAt: timestamp, width: 1280, height: 800 },
             mhtml: { storage: 'opfs', path: `${dir}/chrome_extension_mhtml/snapshot.mhtml`, mimeType: 'multipart/related', capturedAt: timestamp, size: 120_000 },
@@ -154,7 +154,53 @@ test(`saved URLs stay fast with ${total} snapshots`, async ({}, testInfo) => {
     const newestTagRender = performance.now() - start;
     console.log('Newest snapshot first (ms)', newestTagRender);
     expect(newestTagRender).toBeLessThan(1500);
+
+    await sidebar.getByRole('button', { name: 'Choose sidebar view' }).click();
+    const domainsStart = performance.now();
+    await sidebar.getByRole('menuitemradio', { name: 'Domains' }).click();
+    await expect(sidebar.locator('.domain-row b')).toHaveText(String(total));
+    const domainRender = performance.now() - domainsStart;
+    const hostsStart = performance.now();
+    await sidebar.getByRole('button', { name: 'Show domains for example.com' }).click();
+    await expect(sidebar.locator('.domain-host span').first()).toHaveText(`site${latest % 5000}.example.com`);
+    const hostsRender = performance.now() - hostsStart;
+    console.log('Domains and exact hosts (ms)', domainRender, hostsRender);
     await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(1);
+    await page.getByPlaceholder('Search by URL, title, or tags').clear();
+    await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(100);
+
+    // Measure the real click through the frame showing both the new
+    // count and the right first row, excluding Playwright's polling time.
+    const select = async (button: Locator, hits: number, first: number) => {
+      await page.evaluate(({ hits, first }) => {
+        performance.clearMarks();
+        document.addEventListener('click', () => {
+          performance.mark('select');
+          const check = () => {
+            const count = document.querySelector('.saved-url-count')?.textContent;
+            const title = document.querySelector('.saved-url-table tbody tr strong')?.textContent;
+            if (count?.startsWith(hits + ' visible') && title?.startsWith('Article ' + first + ' ')) performance.mark('rows');
+            else requestAnimationFrame(check);
+          };
+          requestAnimationFrame(check);
+        }, { once: true, capture: true });
+      }, { hits, first });
+      await button.click();
+      await page.waitForFunction(() => performance.getEntriesByName('rows').length > 0);
+      return page.evaluate(() => performance.measure('selection', 'select', 'rows').duration);
+    };
+    const exact = await select(sidebar.locator('.domain-host').nth(1), Math.floor((latest - 1) / 5000) + 1, latest - 1);
+    const group = await select(sidebar.locator('.domain-row [aria-pressed]'), total, latest);
+    await sidebar.locator('.domain-row [aria-pressed]').click();
+    await sidebar.getByRole('button', { name: 'Choose sidebar view' }).click();
+    await sidebar.getByRole('menuitemradio', { name: 'Tags' }).click();
+    const tag = await select(sidebar.getByText('tag' + (latest - 1) % 50, { exact: true }), Math.floor((latest - 1) / 50) + 1, latest - 1);
+    const common = await select(sidebar.getByText('read', { exact: true }), total - Math.ceil(total / 7), latest % 7 ? latest : latest - 1);
+    const rare = await select(sidebar.getByText('earliest', { exact: true }), 1, 0);
+    console.log('Sidebar selection (ms)', { exact, group, tag, common, rare });
+    expect(domainRender).toBeLessThan(1500);
+    expect(hostsRender).toBeLessThan(1500);
+    expect(Math.max(exact, group, tag, common, rare)).toBeLessThan(150);
   } finally {
     await harness.close();
   }

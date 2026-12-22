@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { launchExtension, readSnapshots, seedSnapshots } from './helpers/extension';
 import type { Snapshot } from '../src/lib/types';
 
@@ -81,6 +81,17 @@ test('two open options pages preserve concurrent tags on the same SQLite snapsho
   }
 });
 
+async function exportSelectedUrls(page: Page, profile: string) {
+  const cdp = await page.context().browser()!.newBrowserCDPSession();
+  await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: profile });
+  await page.getByRole('button', { name: 'Export', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'TXT' }).click();
+  const filename = async () => (await readdir(profile)).find(file => file.endsWith('__archivebox_export.txt'));
+  await expect.poll(filename).toBeTruthy();
+  const urls = await readFile(path.join(profile, (await filename())!), 'utf8');
+  return urls.trim().split('\n').sort();
+}
+
 test('Tags sidebar sorts the full collection and filters by exact membership independently of search', async () => {
   const harness = await launchExtension();
   try {
@@ -116,14 +127,7 @@ test('Tags sidebar sorts the full collection and filters by exact membership ind
     // Select-all must follow exact tag membership even if the sidebar is re-sorted.
     await page.getByRole('checkbox', { name: 'Select all visible URLs' }).check();
     await choose('Alphabetical');
-    const cdp = await harness.context.browser()!.newBrowserCDPSession();
-    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: harness.profile });
-    await page.getByRole('button', { name: 'Export', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'TXT' }).click();
-    const filename = async () => (await readdir(harness.profile)).find(file => file.endsWith('__archivebox_export.txt'));
-    await expect.poll(filename).toBeTruthy();
-    const urls = await readFile(path.join(harness.profile, (await filename())!), 'utf8');
-    expect(urls.trim().split('\n').sort()).toEqual([records[1]!.url, records[3]!.url]);
+    expect(await exportSelectedUrls(page, harness.profile)).toEqual([records[1]!.url, records[3]!.url]);
     await choose('Newest snapshot first');
     const search = page.getByRole('searchbox', { name: 'Search by URL, title, or tags' });
     await search.fill('moon');
@@ -161,6 +165,96 @@ test('Tags sidebar sorts the full collection and filters by exact membership ind
     await expect(labels).toHaveText(['recent', 'space', 'AI', 'Air']);
     await choose('Newest snapshot first');
     await expect(labels).toHaveText(['recent', 'Air', 'space', 'AI']);
+  } finally {
+    await harness.close();
+  }
+});
+
+test('Domains groups hosts and filters exact subdomains across Library views', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(`chrome-extension://${harness.id}/options.html`);
+    const panel = page.locator('.tags-panel');
+    await expect(panel).toBeVisible();
+    const urls = [
+      'https://science.nasa.gov/earth/', 'https://www.nasa.gov/', 'https://NASA.gov:443/',
+      'https://archive.org/search?query=nasa.gov', 'https://science.nasa.gov:8080/',
+      'https://archivebox.github.io/', 'https://pages.github.io/', 'https://www.bbc.co.uk/',
+      'https://science.nasa.gov/mars/', 'https://archive.org/about/',
+    ];
+    const icon = 'https://science.nasa.gov/wp-content/plugins/nasa-hds-core-setup/assets/favicons/favicon-32x32.png';
+    await seedSnapshots(page, urls.map((url, i) => ({
+      favIconUrl: i === 8 ? icon : null,
+      id: String(i), title: url, url, tags: i === 0 ? ['earth'] : [],
+      timestamp: new Date(Date.UTC(2026, 0, i + 1)).toISOString(),
+    })));
+    const switchView = async (name: string) => {
+      await panel.getByRole('button', { name: 'Choose sidebar view' }).click();
+      await panel.getByRole('menuitemradio', { name, exact: true }).click();
+    };
+    await switchView('Domains');
+    const roots = panel.locator('.domain-row > button[aria-pressed]');
+    const names = roots.locator('span');
+    await expect(names).toHaveText(['nasa.gov', 'archive.org', 'archivebox.github.io', 'bbc.co.uk', 'nasa.gov:8080', 'pages.github.io']);
+    await expect(roots.first().locator('b')).toHaveText('4');
+    await expect(roots.first().locator('img')).toHaveAttribute('src', icon);
+    const choose = async (name: string) => {
+      await panel.getByRole('button', { name: 'Sort domains' }).click();
+      await panel.getByRole('menuitemradio', { name, exact: true }).click();
+    };
+    await choose('Alphabetical');
+    await expect(names).toHaveText(['archive.org', 'archivebox.github.io', 'bbc.co.uk', 'nasa.gov', 'nasa.gov:8080', 'pages.github.io']);
+    await choose('Newest snapshot first');
+    await expect(names).toHaveText(['archive.org', 'nasa.gov', 'bbc.co.uk', 'pages.github.io', 'archivebox.github.io', 'nasa.gov:8080']);
+    await panel.getByRole('button', { name: 'Find a domain' }).click();
+    const find = panel.getByRole('searchbox', { name: 'Find a domain' });
+    await find.fill('missing');
+    await expect(panel.getByText('No matching domains.')).toBeVisible();
+    await find.fill('*.NASA.gov');
+    await expect(names).toHaveText(['nasa.gov', 'nasa.gov:8080']);
+    await names.first().click();
+    const rows = page.locator('.saved-url-table tbody tr');
+    await expect(rows).toHaveCount(4);
+    await page.getByRole('checkbox', { name: 'Select all visible URLs' }).check();
+    expect(await exportSelectedUrls(page, harness.profile)).toEqual([urls[0], urls[1], urls[2], urls[8]].sort());
+    await panel.getByRole('button', { name: 'Show domains for nasa.gov', exact: true }).click();
+    await expect(panel.locator('.domain-host').filter({ hasText: 'science.nasa.gov' }).locator('img')).toHaveAttribute('src', icon);
+    await panel.getByText('science.nasa.gov', { exact: true }).click();
+    await expect(rows).toHaveCount(2);
+    await page.reload();
+    await expect(rows).toHaveCount(2);
+    await expect(panel.getByText('science.nasa.gov', { exact: true })).toBeVisible();
+    await page.getByRole('searchbox', { name: 'Search by URL, title, or tags' }).fill('mars');
+    await expect(rows).toHaveCount(1);
+    await expect(rows.first()).toContainText('mars');
+    await page.setViewportSize({ width: 320, height: 600 });
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await choose('Most snapshots');
+    await switchView('Tags');
+    await panel.getByText('earth', { exact: true }).click();
+    await expect(rows).toHaveCount(0);
+    await page.getByRole('searchbox', { name: 'Search by URL, title, or tags' }).clear();
+    await expect(rows).toHaveCount(1);
+    await page.getByRole('button', { name: 'Clear tag filter' }).click();
+    await expect(rows).toHaveCount(2);
+    await page.getByRole('button', { name: 'Clear domain filter' }).click();
+    await expect(rows).toHaveCount(urls.length);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    // A save in another tab must invalidate the counts and the cached
+    // selection, even if the new URL belongs to an already open group.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await switchView('Domains');
+    await names.first().click();
+    await expect(rows).toHaveCount(4);
+    const other = await harness.context.newPage();
+    await other.goto(`chrome-extension://${harness.id}/options.html`);
+    await expect(other.locator('.saved-url-count')).toBeVisible();
+    await seedSnapshots(other, [{ id: 'moon', title: 'Moon', timestamp: '2026-02-01T00:00:00Z', url: 'https://science.nasa.gov/moon/', tags: [] }]);
+    await expect(roots.first().locator('b')).toHaveText('5');
+    await expect(rows).toHaveCount(5);
+    await expect(rows.first()).toContainText('Moon');
   } finally {
     await harness.close();
   }

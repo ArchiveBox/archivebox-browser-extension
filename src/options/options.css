@@ -272,6 +272,9 @@ code {
   max-width: 42%;
   margin-inline-end: 5px;
 }
+.saved-url-toolbar .search-field:has(.archivebox-tag-chip + .archivebox-tag-chip) .archivebox-tag-chip {
+  max-width: 28%;
+}
 .saved-url-toolbar .search-field .archivebox-tag-chip + input {
   min-width: 0;
   flex: 1;
@@ -1089,15 +1092,23 @@ code {
   color: var(--ab-oxblood);
 }
 
-.tags-header h2 {
-  margin: 0;
-  padding-inline-start: 6px;
+.tags-header .sidebar-view {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-inline: 4px;
+  border: 0;
+  min-width: 0;
   flex: 1;
+  text-align: start;
   color: inherit;
   font-size: 13px;
   font-weight: 500;
 }
 
+.sidebar-view svg { flex: none; }
+.sidebar-view span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sidebar-view[aria-expanded="true"] { background: var(--ab-oxblood-wash); }
 .tags-header input {
   min-width: 0;
   flex: 1;
@@ -1117,8 +1128,35 @@ code {
   background: var(--ab-oxblood-wash);
   color: var(--ab-oxblood);
 }
-.tags-header [role="menuitemradio"] svg { margin-inline-start: auto; color: var(--ab-oxblood); }
+.tags-header [role="menuitemradio"] .lucide-check { margin-inline-start: auto; color: var(--ab-oxblood); }
 .tags-panel > p { margin: 8px 6px; font-size: 13px; color: var(--ab-ink-4); }
+.domain-row { display: flex; align-items: center; }
+.domain-row > button[aria-expanded] {
+  flex: none;
+  width: 21px;
+  padding: 0;
+  border: 0;
+  color: var(--ab-ink-4);
+}
+[dir="rtl"] .domain-row .lucide-chevron-right { transform: scaleX(-1); }
+.domain-row > button:only-child { margin-inline-start: 21px; }
+.domain-row > button[aria-pressed] { min-width: 0; flex: 1; }
+.domain-row img, .domain-row .snapshot-favicon-placeholder {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 0;
+  object-fit: contain;
+}
+.domain-row svg { flex: none; color: var(--ab-ink-4); }
+.tags-panel > .domain-host { padding-inline-start: 34px; font-weight: 400; }
+.tags-panel > .domain-host svg { color: var(--ab-ink-4); fill: none; }
+.domain-host img { flex: none; object-fit: contain; }
+.domain-row span[dir], .domain-host span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+@media (min-width: 1101px) {
+  .layout:has(.tags-panel[data-mode="domains"]) { grid-template-columns: clamp(218px, 18vw, 260px) minmax(0, 1fr); }
+}
+.domain-row > button[aria-pressed],
 .tags-panel > button {
   display: flex;
   align-items: center;
@@ -1131,7 +1169,7 @@ code {
   border-color: transparent;
 }
 .tags-panel > button svg { flex: none; fill: var(--tag-bg); color: var(--tag-fg); }
-.tags-panel button span { flex: 1; }
+.tags-panel button span:not(.snapshot-favicon-placeholder) { flex: 1; }
 
 .tags-panel button.active {
   border-color: var(--ab-oxblood);

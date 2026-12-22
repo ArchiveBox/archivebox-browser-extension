@@ -3,7 +3,7 @@ import { SetupGuide } from './SetupGuide';
 import { UrlRules } from './UrlRules';
 import { localServer } from '@/src/lib/localServer';
 import { activeServer, requireServer } from '@/src/lib/server_registry';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
@@ -25,6 +25,8 @@ import {
   ShieldCheck,
   Clock3,
   ChevronDown,
+  ChevronRight,
+  Globe,
   Database,
   Download,
   ExternalLink,
@@ -53,7 +55,7 @@ import { siteHostname, urlRulesMatch } from '@/src/lib/siteRules';
 import { loadBookmarkSnapshots, loadHistorySnapshots, loadSafariExportSnapshots, type SafariImportSource } from '@/src/lib/browserData';
 import { formatCookiesForExport, getCookiesByDomain } from '@/src/lib/cookies';
 import { CookieSitePicker } from './CookieSitePicker';
-import { cookieSiteDomain, groupCookieSites } from '@/src/lib/cookieSites';
+import { cookieSiteDomain, groupCookieSites, isPublicSite } from '@/src/lib/cookieSites';
 import {
   archiveboxExportBaseName,
   createFileDownload,
@@ -83,11 +85,13 @@ import {
   readSnapshotSingleFileBlob,
   savedSnapshotUrls,
   snapshotTagCounts,
+  snapshotDomainCounts,
+  type DomainCount,
   updateSnapshot,
   updateSnapshots,
   type SnapshotSort,
   type SnapshotQuery,
-  type TagSort,
+  type SidebarSort,
 } from '@/src/lib/models';
 import { renderMhtmlToHtml } from '@/src/lib/mhtml';
 import { createSnapshot } from '@/src/lib/snapshots';
@@ -132,13 +136,13 @@ type SavedUrlSortKey = SnapshotSort['key'];
 type Selection = { all: false; ids: Set<string> } | { all: true; query: SnapshotQuery; except: Set<string> };
 const noSelection: Selection = { all: false, ids: new Set() };
 const savedUrlPageSize = 100;
-const tagSortOptions = [
+const sidebarSortOptions = [
   { key: 'count', label: 'Most snapshots' },
   { key: 'name', label: 'Alphabetical' },
   { key: 'newest', label: 'Newest snapshot first' },
 ] as const;
-function sidebarSort(params: URLSearchParams): TagSort {
-  return tagSortOptions.find(option => option.key === params.get('sidebar_sort'))?.key ?? 'count';
+function readSidebarSort(params: URLSearchParams): SidebarSort {
+  return sidebarSortOptions.find(option => option.key === params.get('sidebar_sort'))?.key ?? 'count';
 }
 // Keep the metadata downloads and the files in ZIP in sync.
 const snapshotExports = [
@@ -874,7 +878,7 @@ function useMediaQuery(query: string) {
 function OptionsMain() {
   const sectionFromHash = (): Tab => ({ Configuration: 'config', Personas: 'profiles', Import: 'import' } as Record<string, Tab>)[window.location.hash.slice(1)] || 'urls';
   const [tab, setTab] = useState<Tab>(sectionFromHash);
-  // Tablets have room for column headers. Keep tag filters next to search
+  // Tablets have room for column headers. Keep filters next to search
   // until there is also space for the sidebar alongside the table.
   const mobile = useMediaQuery('(max-width: 720px)');
   const filtersInMenu = useMediaQuery('(max-width: 900px)');
@@ -903,12 +907,18 @@ function OptionsMain() {
   const [savedCount, setSavedCount] = useState(0);
   const [matchingCount, setMatchingCount] = useState(0);
   const [activeTag, setActiveTag] = useState(() => menuParams.get('tag') || '');
-  const [tagSort, setTagSort] = useState(() => sidebarSort(menuParams));
-  const [tagSortOpen, setTagSortOpen] = useState(false);
-  const tagSortButton = useRef<HTMLButtonElement>(null);
-  const tagSortMenu = useRef<HTMLDivElement>(null);
-  const [tagSearch, setTagSearch] = useState<string | null>(null);
-  const [tagLimit, setTagLimit] = useState(savedUrlPageSize);
+  const [activeDomain, setActiveDomain] = useState(() => menuParams.get('domain') || '');
+  const [domains, setDomains] = useState(() => menuParams.get('sidebar') === 'domains');
+  const [domainCounts, setDomainCounts] = useState<DomainCount[]>([]);
+  const [viewOpen, setViewOpen] = useState(false);
+  const viewButton = useRef<HTMLButtonElement>(null);
+  const viewMenu = useRef<HTMLDivElement>(null);
+  const [sidebarSort, setSidebarSort] = useState(() => readSidebarSort(menuParams));
+  const [sidebarSortOpen, setSidebarSortOpen] = useState(false);
+  const sidebarSortButton = useRef<HTMLButtonElement>(null);
+  const sidebarSortMenu = useRef<HTMLDivElement>(null);
+  const [sidebarSearch, setSidebarSearch] = useState<string | null>(null);
+  const [sidebarLimit, setSidebarLimit] = useState(savedUrlPageSize);
   const [tagCounts, setTagCounts] = useState<Array<[string, number]>>([]);
   const [selection, setSelection] = useState<Selection>(noSelection);
   const [filterText, setFilterText] = useState('');
@@ -1011,7 +1021,11 @@ function OptionsMain() {
       const nextParams = new URLSearchParams(window.location.search);
       setFilterText(nextParams.get('search') || '');
       setActiveTag(nextParams.get('tag') || '');
-      setTagSort(sidebarSort(nextParams));
+      setActiveDomain(nextParams.get('domain') || '');
+      setDomains(nextParams.get('sidebar') === 'domains');
+      setSidebarSearch(null);
+      setSidebarLimit(savedUrlPageSize);
+      setSidebarSort(readSidebarSort(nextParams));
       setHighlightedSnapshotId(nextParams.get('highlight') || '');
     }
     function refreshPersonas(changes: Record<string, { newValue?: unknown }>, area: string) {
@@ -1052,11 +1066,14 @@ function OptionsMain() {
   const viewedPersona = personas.find(item => item.id === viewedPersonaId)
     || personas.find(item => item.id === active_persona) || personas[0];
   const savedCookieSites = useMemo(() => groupCookieSites(viewedPersona?.cookies || {}), [viewedPersona?.cookies]);
-  const cachedCookieIcons = useMemo(() => {
+  const siteIcons = useMemo(() => {
     const icons: Record<string, string> = {};
     for (const snapshot of snapshots) {
       if (!snapshot.favIconUrl) continue;
-      try { icons[cookieSiteDomain(new URL(snapshot.url).hostname)] = snapshot.favIconUrl; } catch { /* Invalid saved URL. */ }
+      const url = URL.parse(snapshot.url);
+      if (!url) continue;
+      icons[url.host] = snapshot.favIconUrl;
+      icons[cookieSiteDomain(url.hostname)] ??= snapshot.favIconUrl;
     }
     return { ...icons, ...tabIcons };
   }, [snapshots, tabIcons]);
@@ -1117,8 +1134,8 @@ function OptionsMain() {
     const timer = window.setTimeout(() => setSearchText(filterText), 200);
     return () => window.clearTimeout(timer);
   }, [filterText]);
-  // Keep selection, paging and exports scoped to the same search and tag.
-  const query = useMemo(() => ({ search: searchText, tag: activeTag }), [searchText, activeTag]);
+  // Keep selection, paging and exports scoped to the same filters.
+  const query = useMemo(() => ({ search: searchText, tag: activeTag, domain: activeDomain }), [searchText, activeTag, activeDomain]);
   useEffect(() => setSelection(noSelection), [query]);
   const savedUrlSort = useMemo<SnapshotSort>(() => ({ key: savedUrlSortKey, direction: savedUrlSortDirection }),
     [savedUrlSortKey, savedUrlSortDirection]);
@@ -1126,11 +1143,13 @@ function OptionsMain() {
   // a highlighted row added on top): the offset of the next page.
   const queriedRows = useRef(0);
   const latestSnapshotLoad = useRef(0);
+  // Sidebar clicks change the match count, never the library total.
+  const totalCount = useRef<Promise<number> | null>(null);
   const loadSnapshotWindow = useCallback(async (limit: number) => {
     const request = ++latestSnapshotLoad.current;
-    const total = countSnapshots();
+    const total = totalCount.current ??= countSnapshots();
     const [{ snapshots: rows, hasMore }, matching, saved] = await Promise.all([
-      listSnapshots(query, savedUrlSort, { offset: 0, limit }), query.search.trim() || query.tag ? countSnapshots(query) : total, total,
+      listSnapshots(query, savedUrlSort, { offset: 0, limit }), query.search.trim() || query.tag || query.domain ? countSnapshots(query) : total, total,
     ]);
     // A page opened for one snapshot (?highlight=) shows it even when it is not on the first page.
     const highlighted = highlightedSnapshotId && !rows.some(row => row.id === highlightedSnapshotId)
@@ -1144,31 +1163,46 @@ function OptionsMain() {
     if (!saved) tagPopover.current?.hidePopover();
   }, [query, savedUrlSort, highlightedSnapshotId]);
   useEffect(() => { void loadSnapshotWindow(savedUrlPageSize); }, [loadSnapshotWindow]);
-  // Counts cover the whole collection. Paging through tags must not reset
-  // the saved URL list, and changing the URL search need not recount tags.
-  const [tagRevision, setTagRevision] = useState(0);
+  // Sidebar counts cover the whole library. Changing the URL search or
+  // paging the sidebar must not make the other list reload.
+  const [sidebarRevision, setSidebarRevision] = useState(0);
+  const loadedTags = useRef('');
   useEffect(() => {
+    // Switching back to an unchanged tag list should not queue another
+    // full-history ranking ahead of the user's first click.
+    const key = JSON.stringify([sidebarLimit, sidebarRevision, sidebarSort, sidebarSearch || '']);
+    if (!domains && loadedTags.current === key) return;
     let cancelled = false;
     const timer = window.setTimeout(() => {
-      void snapshotTagCounts(tagLimit + 1, tagSort, tagSearch || '').then(counts => {
-        if (!cancelled) setTagCounts(counts);
-      });
-    }, tagSearch ? 150 : 0);
+      const args = [sidebarLimit + 1, sidebarSort, sidebarSearch || ''] as const;
+      if (domains) {
+        void snapshotDomainCounts(...args).then(counts => { if (!cancelled) setDomainCounts(counts); });
+      } else {
+        void snapshotTagCounts(...args).then(counts => {
+          if (cancelled) return;
+          loadedTags.current = key;
+          setTagCounts(counts);
+        });
+      }
+    }, sidebarSearch ? 150 : 0);
     return () => { cancelled = true; window.clearTimeout(timer); };
-  }, [tagLimit, tagRevision, tagSort, tagSearch]);
+  }, [domains, sidebarLimit, sidebarRevision, sidebarSort, sidebarSearch]);
   // Writes from any context (popup, background sync, another tab) reload the
-  // rows already on screen. Bursts (a bulk edit, an import) coalesce.
+  // rows already on screen. Keep the subscription across filter changes
+  // so the domain cache never misses a write or resets on each click.
+  const refreshSnapshots = useEffectEvent(() => {
+    totalCount.current = null;
+    void loadSnapshotWindow(Math.max(savedUrlPageSize, queriedRows.current));
+    setSidebarRevision(value => value + 1);
+  });
   useEffect(() => {
     let timer = 0;
     const unsubscribe = onSnapshotsChanged(() => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        void loadSnapshotWindow(Math.max(savedUrlPageSize, queriedRows.current));
-        setTagRevision(value => value + 1);
-      }, 100);
+      timer = window.setTimeout(refreshSnapshots, 100);
     });
     return () => { window.clearTimeout(timer); unsubscribe(); };
-  }, [loadSnapshotWindow]);
+  }, []);
   useEffect(() => {
     const ids = new Set(snapshots.map((snapshot) => snapshot.id));
     setInlineTagEditor((current) => current && ids.has(current.snapshot_id) ? current : null);
@@ -1285,20 +1319,33 @@ function OptionsMain() {
       : [],
   );
 
-  function updateSavedUrlFilter(value: string, tag = activeTag) {
+  function updateSavedUrlFilter(value: string, tag = activeTag, domain = activeDomain) {
     setFilterText(value);
     setActiveTag(tag);
+    setActiveDomain(domain);
     setHighlightedSnapshotId('');
     const url = new URL(window.location.pathname, window.location.href);
     if (value) url.searchParams.set('search', value);
     if (tag) url.searchParams.set('tag', tag);
-    if (tagSort !== 'count') url.searchParams.set('sidebar_sort', tagSort);
+    if (domain) url.searchParams.set('domain', domain);
+    if (domains) url.searchParams.set('sidebar', 'domains');
+    if (sidebarSort !== 'count') url.searchParams.set('sidebar_sort', sidebarSort);
     window.history.pushState({}, '', url);
   }
 
-  function updateTagSort(sort: TagSort) {
-    setTagSort(sort);
-    setTagLimit(savedUrlPageSize);
+  function updateSidebarView(showDomains: boolean) {
+    setDomains(showDomains);
+    setSidebarSearch(null);
+    setSidebarLimit(savedUrlPageSize);
+    const url = new URL(window.location.href);
+    if (showDomains) url.searchParams.set('sidebar', 'domains');
+    else url.searchParams.delete('sidebar');
+    window.history.replaceState(window.history.state, '', url);
+  }
+
+  function updateSidebarSort(sort: SidebarSort) {
+    setSidebarSort(sort);
+    setSidebarLimit(savedUrlPageSize);
     const url = new URL(window.location.href);
     if (sort === 'count') url.searchParams.delete('sidebar_sort');
     else url.searchParams.set('sidebar_sort', sort);
@@ -1662,6 +1709,23 @@ function OptionsMain() {
     }
   }
 
+  async function loadTabIcons() {
+    const icons: Record<string, string> = {};
+    for (const tab of await browser.tabs.query({})) {
+      const url = tab.url && URL.parse(tab.url);
+      if (!url || !tab.favIconUrl) continue;
+      icons[url.host] = tab.favIconUrl;
+      icons[cookieSiteDomain(url.hostname)] ??= tab.favIconUrl;
+    }
+    setTabIcons(icons);
+  }
+
+  useEffect(() => {
+    // A tab knows its page's declared icon even if /favicon.ico is blank.
+    // Without optional tab permission the browser omits restricted fields.
+    if (domains && tab === 'urls') void loadTabIcons();
+  }, [domains, tab]);
+
   async function loadCookies(requestPermission = true) {
     setCookiesLoading(true);
     setCookieStatus({ kind: 'idle', text: '' });
@@ -1677,12 +1741,7 @@ function OptionsMain() {
       setCookiesByDomain(nextCookies);
       setSelectedCookieDomains(current => new Set([...current].filter(domain => domain in nextCookies)));
       setCookiesLoaded(true);
-      const icons: Record<string, string> = {};
-      for (const tab of await browser.tabs.query({})) {
-        if (!tab.url || !tab.favIconUrl) continue;
-        try { icons[cookieSiteDomain(new URL(tab.url).hostname)] = tab.favIconUrl; } catch { /* Non-web tab. */ }
-      }
-      setTabIcons(icons);
+      await loadTabIcons();
     } catch (error) {
       setCookieStatus({ kind: 'error', text: error instanceof Error ? error.message : String(error) });
     } finally {
@@ -2045,7 +2104,7 @@ function OptionsMain() {
       ? { ...item, selected: false, isNew: false }
       : item));
     setImportTags('');
-    updateSavedUrlFilter('', '');
+    updateSavedUrlFilter('', '', '');
     setImportStatus({ kind: 'success', text: t("Successfully imported $1 URLs", imported.length) });
     setTab('urls');
   }
@@ -2118,9 +2177,9 @@ function OptionsMain() {
   }
 
   useLayoutEffect(() => {
-    const panel = tagSortOpen ? tagSortMenu.current : editingTags ? tagPopover.current : exportMenu.current;
-    const button = tagSortOpen ? tagSortButton.current : editingTags ? tagButton.current : exportButton.current;
-    if ((!editingTags && !exportMenuOpen && !tagSortOpen) || !panel || !button) return;
+    const panel = viewOpen ? viewMenu.current : sidebarSortOpen ? sidebarSortMenu.current : editingTags ? tagPopover.current : exportMenu.current;
+    const button = viewOpen ? viewButton.current : sidebarSortOpen ? sidebarSortButton.current : editingTags ? tagButton.current : exportButton.current;
+    if ((!editingTags && !exportMenuOpen && !viewOpen && !sidebarSortOpen) || !panel || !button) return;
 
     // The native popover floats above the table. Follow the trigger as the
     // toolbar wraps and keep the form above the phone's on-screen keyboard.
@@ -2147,7 +2206,7 @@ function OptionsMain() {
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
     };
-  }, [editingTags, exportMenuOpen, tagSortOpen, mobile, filtersInMenu]);
+  }, [editingTags, exportMenuOpen, viewOpen, sidebarSortOpen, mobile, filtersInMenu]);
 
   useEffect(() => {
     if (!editingTags) return;
@@ -2277,6 +2336,9 @@ function OptionsMain() {
     }
   }
 
+  const findLabel = domains ? t("Find a domain") : t("Find a tag");
+  const sortLabel = domains ? t("Sort domains") : t("Sort tags");
+  const sidebarEntries = domains ? domainCounts : tagCounts;
   const counts = <span className="saved-url-count">{t("$1 visible / $2 saved · $3 selected", matchingCount, savedCount, selectedCount)}</span>;
   const selectAllLabel = allMatchingSelected ? t("Deselect all visible URLs") : t("Select all visible URLs");
   const selectAll = (
@@ -2318,11 +2380,14 @@ function OptionsMain() {
           <div className="panel wide">
             <div className="toolbar saved-url-toolbar">
               <div className="search-field">
-                {activeTag ? <TagChip label={activeTag} style={tagColors(activeTag)} removeTitle={t("Clear tag filter")}
-                  onRemove={() => updateSavedUrlFilter(filterText, '')} /> : <Search size={14} aria-hidden="true" />}
-                <input type="search" aria-label={t("Search by URL, title, or tags")} value={filterText} onChange={(event) => updateSavedUrlFilter(event.currentTarget.value)} placeholder={activeTag && mobile ? t("Search") : t("Search by URL, title, or tags")} />
+                {!activeTag && !activeDomain && <Search size={14} aria-hidden="true" />}
+                {activeDomain && <TagChip label={activeDomain.replace(/^\*\./, '')} removeTitle={t("Clear domain filter")}
+                  onRemove={() => updateSavedUrlFilter(filterText, activeTag, '')} />}
+                {activeTag && <TagChip label={activeTag} style={tagColors(activeTag)} removeTitle={t("Clear tag filter")}
+                  onRemove={() => updateSavedUrlFilter(filterText, '')} />}
+                <input type="search" aria-label={t("Search by URL, title, or tags")} value={filterText} onChange={(event) => updateSavedUrlFilter(event.currentTarget.value)} placeholder={(activeTag || activeDomain) && mobile ? t("Search") : t("Search by URL, title, or tags")} />
               </div>
-              {filtersInMenu && (mobile || tagCounts.length > 0 || tagSearch !== null) && (
+              {filtersInMenu && (
                 <button ref={filterButton} className="filter-button" popoverTarget="saved-url-filters"
                   title={t("Filters")} aria-label={t("Filters")}>
                   <ListFilter size={18} aria-hidden="true" />
@@ -2502,7 +2567,7 @@ function OptionsMain() {
               {snapshots.length === 0 && <EmptyState title={t("No saved URLs match this view")} detail={t("Save a page with the toolbar button or import URLs from browser history/bookmarks.")} />}
             </div>
           </div>
-          <aside id="saved-url-filters" className="panel tags-panel" popover={filtersInMenu ? 'auto' : undefined}
+          <aside id="saved-url-filters" className="panel tags-panel" data-mode={domains ? 'domains' : 'tags'} popover={filtersInMenu ? 'auto' : undefined}
             onBeforeToggle={event => {
               const button = filterButton.current;
               if (event.newState === 'open' && button) {
@@ -2515,38 +2580,59 @@ function OptionsMain() {
               <div className="saved-url-sort">{sortButton('date')}{sortButton('title')}</div>
             </>}
             <header className="tags-header">
-              {tagSearch === null ? <h2>{t("Tags")}</h2> : (
-                <input type="search" aria-label={t("Find a tag")} placeholder={t("Find a tag") + '…'} autoFocus
-                  value={tagSearch} onChange={event => { setTagSearch(event.currentTarget.value); setTagLimit(savedUrlPageSize); }}
+              {sidebarSearch === null ? <>
+                <button type="button" className="sidebar-view" ref={viewButton} popoverTarget="library-view-menu"
+                  title={t("Choose sidebar view")} aria-label={t("Choose sidebar view")} aria-haspopup="menu" aria-expanded={viewOpen}>
+                  {domains ? <Globe size={15} /> : <Tag size={15} />}
+                  <span>{domains ? t("Domains") : t("Tags")}</span><ChevronDown size={13} />
+                </button>
+                <div className="library-menu" id="library-view-menu" ref={viewMenu} popover="auto" role="menu"
+                  aria-label={t("Choose sidebar view")} onToggle={event => setViewOpen(event.newState === 'open')}>
+                  {[{ label: t("Tags"), Icon: Tag, value: false }, { label: t("Domains"), Icon: Globe, value: true }].map(({ label, Icon, value }) => (
+                    <button key={label} type="button" role="menuitemradio" aria-checked={domains === value}
+                      popoverTarget="library-view-menu" popoverTargetAction="hide" onClick={() => updateSidebarView(value)}>
+                      <Icon aria-hidden="true" />{label}{domains === value && <Check aria-hidden="true" />}
+                    </button>
+                  ))}
+                </div>
+              </> : (
+                <input type="search" aria-label={findLabel} placeholder={findLabel + '…'} autoFocus
+                  value={sidebarSearch} onChange={event => { setSidebarSearch(event.currentTarget.value); setSidebarLimit(savedUrlPageSize); }}
                   onKeyDown={event => {
                     if (event.key === 'Escape') {
                       event.preventDefault();
-                      setTagSearch(null);
-                      setTagLimit(savedUrlPageSize);
+                      setSidebarSearch(null);
+                      setSidebarLimit(savedUrlPageSize);
                     }
                   }} />
               )}
-              <button type="button" className="icon-button" title={tagSearch === null ? t("Find a tag") : t("Close")}
-                aria-label={tagSearch === null ? t("Find a tag") : t("Close")} aria-expanded={tagSearch !== null}
-                onClick={() => { setTagSearch(tagSearch === null ? '' : null); setTagLimit(savedUrlPageSize); }}>
-                {tagSearch === null ? <Search size={16} /> : <X size={16} />}
+              <button type="button" className="icon-button" title={sidebarSearch === null ? findLabel : t("Close")}
+                aria-label={sidebarSearch === null ? findLabel : t("Close")} aria-expanded={sidebarSearch !== null}
+                onClick={() => { setSidebarSearch(sidebarSearch === null ? '' : null); setSidebarLimit(savedUrlPageSize); }}>
+                {sidebarSearch === null ? <Search size={16} /> : <X size={16} />}
               </button>
-              <button type="button" className="icon-button" ref={tagSortButton} title={t("Sort tags")} aria-label={t("Sort tags")}
-                aria-haspopup="menu" aria-expanded={tagSortOpen} popoverTarget="library-sort-menu">
+              <button type="button" className="icon-button" ref={sidebarSortButton} title={sortLabel} aria-label={sortLabel}
+                aria-haspopup="menu" aria-expanded={sidebarSortOpen} popoverTarget="library-sort-menu">
                 <ArrowDownWideNarrow size={17} />
               </button>
-              <div className="library-menu" id="library-sort-menu" ref={tagSortMenu} popover="auto" role="menu"
-                aria-label={t("Sort tags")} onToggle={event => setTagSortOpen(event.newState === 'open')}>
-                {tagSortOptions.map(({ key, label }) => (
-                  <button type="button" key={key} role="menuitemradio" aria-checked={key === tagSort}
-                    popoverTarget="library-sort-menu" popoverTargetAction="hide" onClick={() => updateTagSort(key)}>
-                    {t(label)}{key === tagSort && <Check aria-hidden="true" />}
+              <div className="library-menu" id="library-sort-menu" ref={sidebarSortMenu} popover="auto" role="menu"
+                aria-label={sortLabel} onToggle={event => setSidebarSortOpen(event.newState === 'open')}>
+                {sidebarSortOptions.map(({ key, label }) => (
+                  <button type="button" key={key} role="menuitemradio" aria-checked={key === sidebarSort}
+                    popoverTarget="library-sort-menu" popoverTargetAction="hide" onClick={() => updateSidebarSort(key)}>
+                    {t(label)}{key === sidebarSort && <Check aria-hidden="true" />}
                   </button>
                 ))}
               </div>
             </header>
-            {tagSearch && !tagCounts.length && <p>{t("No matching tags.")}</p>}
-            {tagCounts.slice(0, tagLimit).map(([tag, count]) => (
+            {sidebarSearch && !sidebarEntries.length && <p>{domains ? t("No matching domains.") : t("No matching tags.")}</p>}
+            {domains ? domainCounts.slice(0, sidebarLimit).map(row => (
+              <DomainRow key={row.name} row={row} sort={sidebarSort} revision={sidebarRevision}
+                icons={siteIcons} active={activeDomain} onSelect={domain => {
+                  updateSavedUrlFilter(filterText, activeTag, activeDomain === domain ? '' : domain);
+                  if (filtersInMenu) document.getElementById('saved-url-filters')?.hidePopover();
+                }} />
+            )) : tagCounts.slice(0, sidebarLimit).map(([tag, count]) => (
               <button
                 key={tag}
                 className={activeTag === tag ? 'active' : ''} aria-pressed={activeTag === tag}
@@ -2560,8 +2646,8 @@ function OptionsMain() {
                 <b>{count}</b>
               </button>
             ))}
-            {tagCounts.length > tagLimit && (
-              <button type="button" className="load-more" onClick={() => setTagLimit(limit => limit + savedUrlPageSize)}>{t("Load more")}</button>
+            {sidebarEntries.length > sidebarLimit && (
+              <button type="button" className="load-more" onClick={() => setSidebarLimit(limit => limit + savedUrlPageSize)}>{t("Load more")}</button>
             )}
           </aside>
         </section>
@@ -2788,7 +2874,7 @@ function OptionsMain() {
             <button disabled={cookiesLoading} onClick={() => loadCookies()}><RefreshCw size={13} className={cookiesLoading ? 'is-spinning' : ''} aria-hidden="true" />{cookiesLoading ? t('Loading…') : cookiesLoaded ? t('Refresh cookies') : t('Load Browser Cookies')}</button>
           </div>
           <StatusBadge status={cookieStatus} />
-          <CookieSitePicker cookies={{ ...viewedPersona?.cookies, ...cookiesByDomain }} selected={selectedCookieDomains} setSelected={setSelectedCookieDomains} cachedIcons={cachedCookieIcons}
+          <CookieSitePicker cookies={{ ...viewedPersona?.cookies, ...cookiesByDomain }} selected={selectedCookieDomains} setSelected={setSelectedCookieDomains} cachedIcons={siteIcons}
             syncingDomains={syncingCookieDomains} savedDomains={new Set(Object.keys(viewedPersona?.cookies || {}))} loaded={cookiesLoaded} onCopy={copyDomainCookies} onRemove={domains => viewedPersona && removePersonaDomains(viewedPersona, domains)} />
           {selectedCookieDomains.size > 0 && <div className="cookie-selection-bar">
             <span><Cookie size={16} aria-hidden="true" /><strong>{selectedCookieDomains.size === 1 ? t('1 domain selected') : t('$1 domains selected', selectedCookieDomains.size)}</strong></span>
@@ -2885,6 +2971,56 @@ function OptionsMain() {
       </footer>
     </main>
   );
+}
+
+function DomainFavicon({ name, icon }: { name: string; icon?: string }) {
+  const [failed, setFailed] = useState<string[]>([]);
+  // Imported bookmarks often have no icon. Ask only the public site
+  // itself, without a referrer, and never send the library to a third party.
+  const fallback = !name.includes(':') && isPublicSite(name) ? 'https://' + name + '/favicon.ico' : '';
+  const src = [icon, fallback].find(url => url && !failed.includes(url));
+  return src ? <img src={src} width="14" height="14" alt="" loading="lazy" referrerPolicy="no-referrer"
+    onError={() => setFailed(current => [...current, src])} /> : <Globe size={14} aria-hidden="true" />;
+}
+
+function DomainRow({ row, sort, revision, icons, active, onSelect }: {
+  row: DomainCount; sort: SidebarSort; revision: number; icons: Record<string, string>; active: string; onSelect: (scope: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(() => !active.startsWith('*.') && active.endsWith('.' + row.name));
+  const [limit, setLimit] = useState(savedUrlPageSize);
+  const [hosts, setHosts] = useState<DomainCount[]>([]);
+  useEffect(() => {
+    if (!expanded || !row.children) return;
+    let cancelled = false;
+    void snapshotDomainCounts(limit + 1, sort, '', row.name).then(rows => { if (!cancelled) setHosts(rows); });
+    return () => { cancelled = true; };
+  }, [expanded, row.name, row.children, sort, limit, revision]);
+
+  const icon = row.icon || icons[row.name];
+  const scope = '*.' + row.name;
+  const toggle = expanded ? t("Hide domains for $1", row.name) : t("Show domains for $1", row.name);
+  return <>
+    <div className="domain-row">
+      {row.children ? <button type="button" aria-expanded={expanded} title={toggle} aria-label={toggle}
+        onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button> : null}
+      <button type="button" className={active === scope ? 'active' : ''} aria-pressed={active === scope}
+        title={row.name} onClick={() => onSelect(scope)}>
+        <DomainFavicon name={row.name} icon={icon} />
+        <span dir="ltr">{row.name}</span><b>{row.count}</b>
+      </button>
+    </div>
+    {expanded && !!row.children && <>
+      {hosts.slice(0, limit).map(host => (
+        <button type="button" key={host.name} className={'domain-host' + (active === host.name ? ' active' : '')}
+          aria-pressed={active === host.name} title={host.name} onClick={() => onSelect(host.name)}>
+          <DomainFavicon name={host.name} icon={host.icon || icons[host.name] || icon} />
+          <span dir="ltr"><strong>{host.name.slice(0, -row.name.length)}</strong>{row.name}</span><b>{host.count}</b>
+        </button>
+      ))}
+      {hosts.length > limit && <button type="button" className="load-more"
+        onClick={() => setLimit(value => value + savedUrlPageSize)}>{t("Load more")}</button>}
+    </>}
+  </>;
 }
 
 function SectionHeader({ title, detail }: { title: string; detail: string }) {

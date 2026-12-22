@@ -56,6 +56,11 @@ export function cookieSiteDomain(hostname: string): string {
   return (parsed.isIcann || parsed.isPrivate) && parsed.domain ? parsed.domain : host;
 }
 
+export function isPublicSite(domain: string): boolean {
+  const parsed = parse(domain, { allowPrivateDomains: true });
+  return Boolean(parsed.isIcann || parsed.isPrivate) && !!parsed.domain && !domain.endsWith('.onion');
+}
+
 export function groupCookieSites(cookies: Record<string, StoredCookie[]>): CookieSite[] {
   const groups = new Map<string, CookieSite>();
   for (const [host, values] of Object.entries(cookies)) {
@@ -63,9 +68,8 @@ export function groupCookieSites(cookies: Record<string, StoredCookie[]>): Cooki
     let group = groups.get(domain);
     if (!group) {
       const known = commonSiteIndex.get(domain);
-      const parsed = parse(domain, { allowPrivateDomains: true });
       group = { domain, name: known?.name || domain, rank: known?.rank ?? Infinity,
-        public: Boolean(parsed.isIcann || parsed.isPrivate) && !!parsed.domain && !domain.endsWith('.onion'),
+        public: isPublicSite(domain),
         domains: [], cookieCount: 0 };
       groups.set(domain, group);
     }
