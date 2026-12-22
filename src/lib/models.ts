@@ -491,7 +491,7 @@ export type DomainCount = { name: string; count: number; children: boolean; icon
 type DomainGroup = { name: string; rows: number[]; newest: number; parent?: DomainGroup; children?: Map<string, DomainGroup> };
 let domainGroups: Promise<Map<string, DomainGroup>> | undefined;
 
-function snapshotDomain(value: string) {
+export function snapshotDomain(value: string) {
   const url = URL.parse(value);
   if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) return null;
   const host = url.hostname.replace(/\.+$/, '');

@@ -85,6 +85,7 @@ import {
   readSnapshotSingleFileBlob,
   savedSnapshotUrls,
   snapshotTagCounts,
+  snapshotDomain,
   snapshotDomainCounts,
   prepareDomainGroups,
   type DomainCount,
@@ -137,6 +138,7 @@ type SavedUrlSortKey = SnapshotSort['key'];
 type Selection = { all: false; ids: Set<string> } | { all: true; query: SnapshotQuery; except: Set<string> };
 const noSelection: Selection = { all: false, ids: new Set() };
 const savedUrlPageSize = 100;
+const firstFilteredRows = 4;
 const sidebarSortOptions = [
   { key: 'count', label: 'Most snapshots' },
   { key: 'name', label: 'Alphabetical' },
@@ -1143,6 +1145,7 @@ function OptionsMain() {
   // How many rows the current search and sort have paged through (excluding
   // a highlighted row added on top): the offset of the next page.
   const queriedRows = useRef(0);
+  const firstPage = useRef<{ sort: SnapshotSort; rows: Snapshot[] } | null>(null);
   const latestSnapshotLoad = useRef(0);
   const loadingMore = useRef(false);
   // Sidebar clicks change the match count, never the library total.
@@ -1162,6 +1165,9 @@ function OptionsMain() {
       ? await getSnapshot(highlightedSnapshotId) : null;
     if (request !== latestSnapshotLoad.current) return;
     queriedRows.current = limit;
+    if (!query.search && !query.tag && !query.domain) {
+      firstPage.current = { sort: savedUrlSort, rows: rows.slice(0, savedUrlPageSize) };
+    }
     setSnapshotsState([...(highlighted ? [highlighted] : []), ...rows]);
     setHasMoreSnapshots(hasMore);
     setMatchingCount(matching);
@@ -1172,7 +1178,7 @@ function OptionsMain() {
     // Sparse hosts and tags need separate IndexedDB reads for each row's
     // captures and receipts. Show a few complete rows immediately, then
     // let the visible Load more button fill the rest of the viewport.
-    void loadSnapshotWindow(query.tag || query.domain ? 4 : savedUrlPageSize);
+    void loadSnapshotWindow(query.tag || query.domain ? firstFilteredRows : savedUrlPageSize);
   }, [loadSnapshotWindow, query]);
   const hasLibrary = tab === 'urls' && savedCount > 0 && !filtersInMenu;
   useEffect(() => {
@@ -1217,6 +1223,7 @@ function OptionsMain() {
   useEffect(() => {
     let timer = 0;
     const unsubscribe = onSnapshotsChanged(() => {
+      firstPage.current = null;
       window.clearTimeout(timer);
       timer = window.setTimeout(refreshSnapshots, 100);
     });
@@ -1353,6 +1360,29 @@ function OptionsMain() {
     if (domains) url.searchParams.set('sidebar', 'domains');
     if (sidebarSort !== 'count') url.searchParams.set('sidebar_sort', sidebarSort);
     window.history.pushState({}, '', url);
+  }
+
+  function selectSidebarFilter(tag: string, domain: string, count: number) {
+    // A single sidebar filter preserves the order of the unfiltered page,
+    // and the sidebar already has its exact count. Reuse the matching prefix
+    // immediately while SQLite reads subsequent matches from cold storage.
+    // Combined filters need their own count, so wait for the database there.
+    const singleFilter = domains ? domain && !tag : tag && !domain;
+    if (singleFilter && !filterText && !searchText && firstPage.current?.sort === savedUrlSort) {
+      const matches = firstPage.current.rows.filter(row => {
+        if (tag) return row.tags.includes(tag);
+        const host = snapshotDomain(row.url);
+        return domain.startsWith('*.') ? host?.name === domain.slice(2) : host?.authority === domain;
+      });
+      if (matches.length) {
+        setSelection(noSelection);
+        setMatchingCount(count);
+        setSnapshotsState(matches.slice(0, firstFilteredRows));
+        setHasMoreSnapshots(false);
+      }
+    }
+    updateSavedUrlFilter(filterText, tag, domain);
+    if (filtersInMenu) document.getElementById('saved-url-filters')?.hidePopover();
   }
 
   function updateSidebarView(showDomains: boolean) {
@@ -2655,18 +2685,13 @@ function OptionsMain() {
             {sidebarSearch && !sidebarEntries.length && <p>{domains ? t("No matching domains.") : t("No matching tags.")}</p>}
             {domains ? domainCounts.slice(0, sidebarLimit).map(row => (
               <DomainRow key={row.name} row={row} sort={sidebarSort} revision={sidebarRevision}
-                icons={siteIcons} active={activeDomain} onSelect={domain => {
-                  updateSavedUrlFilter(filterText, activeTag, activeDomain === domain ? '' : domain);
-                  if (filtersInMenu) document.getElementById('saved-url-filters')?.hidePopover();
-                }} />
+                icons={siteIcons} active={activeDomain} onSelect={(domain, count) =>
+                  selectSidebarFilter(activeTag, activeDomain === domain ? '' : domain, count)} />
             )) : tagCounts.slice(0, sidebarLimit).map(([tag, count]) => (
               <button
                 key={tag}
                 className={activeTag === tag ? 'active' : ''} aria-pressed={activeTag === tag}
-                onClick={event => {
-                  updateSavedUrlFilter(filterText, activeTag === tag ? '' : tag);
-                  event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
-                }}
+                onClick={() => selectSidebarFilter(activeTag === tag ? '' : tag, activeDomain, count)}
               >
                 <Tag size={14} aria-hidden="true" style={tagColors(tag)} />
                 <span>{tag}</span>
@@ -3011,7 +3036,7 @@ function DomainFavicon({ name, icon }: { name: string; icon?: string }) {
 }
 
 function DomainRow({ row, sort, revision, icons, active, onSelect }: {
-  row: DomainCount; sort: SidebarSort; revision: number; icons: Record<string, string>; active: string; onSelect: (scope: string) => void;
+  row: DomainCount; sort: SidebarSort; revision: number; icons: Record<string, string>; active: string; onSelect: (scope: string, count: number) => void;
 }) {
   const [expanded, setExpanded] = useState(() => !active.startsWith('*.') && active.endsWith('.' + row.name));
   const [limit, setLimit] = useState(savedUrlPageSize);
@@ -3031,7 +3056,7 @@ function DomainRow({ row, sort, revision, icons, active, onSelect }: {
       {row.children ? <button type="button" aria-expanded={expanded} title={toggle} aria-label={toggle}
         onClick={() => setExpanded(!expanded)}>{expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</button> : null}
       <button type="button" className={active === scope ? 'active' : ''} aria-pressed={active === scope}
-        title={row.name} onClick={() => onSelect(scope)}>
+        title={row.name} onClick={() => onSelect(scope, row.count)}>
         <DomainFavicon name={row.name} icon={icon} />
         <span dir="ltr">{row.name}</span><b>{row.count}</b>
       </button>
@@ -3039,7 +3064,7 @@ function DomainRow({ row, sort, revision, icons, active, onSelect }: {
     {expanded && !!row.children && <>
       {hosts.slice(0, limit).map(host => (
         <button type="button" key={host.name} className={'domain-host' + (active === host.name ? ' active' : '')}
-          aria-pressed={active === host.name} title={host.name} onClick={() => onSelect(host.name)}>
+          aria-pressed={active === host.name} title={host.name} onClick={() => onSelect(host.name, host.count)}>
           <DomainFavicon name={host.name} icon={host.icon || icons[host.name] || icon} />
           <span dir="ltr"><strong>{host.name.slice(0, -row.name.length)}</strong>{row.name}</span><b>{host.count}</b>
         </button>
