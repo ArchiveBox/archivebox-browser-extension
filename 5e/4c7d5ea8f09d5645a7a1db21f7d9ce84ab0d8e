@@ -1,0 +1,19 @@
+scripts/test-auto-archive-live.mjs
+  s_f67a35cccee7ec::t_02caacac886fbe 149-152,155-175,177-178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "5e4c7d5ea8f09d5645a7a1db21f7d9ce84ab0d8e",
+  "prompts": {},
+  "sessions": {
+    "s_f67a35cccee7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c2c-0296-7c21-be8f-7ff9c027ef37",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
