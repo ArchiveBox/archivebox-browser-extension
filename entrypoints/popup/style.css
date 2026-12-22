@@ -5,8 +5,8 @@
   box-sizing: border-box;
 }
 
-html,
-body {
+html.archivebox-extension-app,
+html.archivebox-extension-app body {
   /* Desktop popovers measure this width to create their viewport. Using vw
      here makes Safari size the document against its initial tiny viewport. */
   width: 560px;
@@ -25,8 +25,8 @@ body {
    desktop-style popover sized from this width, so vw would collapse it to the
    tiny initial viewport; device-width (the screen) tells the two apart. */
 @media (pointer: coarse) and (max-device-width: 559px) {
-  html,
-  body {
+  html.archivebox-extension-app,
+  html.archivebox-extension-app body {
     width: min(560px, 100vw);
   }
 }

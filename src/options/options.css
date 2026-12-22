@@ -46,7 +46,7 @@
   box-sizing: border-box;
 }
 
-body {
+html.archivebox-extension-app body {
   position: relative;
   min-width: 0;
   min-height: 100vh;
