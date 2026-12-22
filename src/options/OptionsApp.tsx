@@ -2535,7 +2535,7 @@ function OptionsMain() {
             <details className="config-cleanup-help"><summary><ShieldCheck size={15} aria-hidden="true" />{t('Safe cleanup: server copies are always kept')}</summary><p>{t('The countdown starts after upload. Before removing a local copy, ArchiveBox checks that the server still has it.')}</p></details>
           </section>
           <section className="panel config-card" aria-labelledby="automatic-heading">
-            <div className="config-card-heading"><span className="config-section-icon"><Zap size={20} aria-hidden="true" /></span><div><h2 id="automatic-heading">{t('Automatic Archiving')}</h2><p>{t('Capture visited pages that match your rules.')}</p></div><label className="config-auto-toggle"><input className="config-switch" type="checkbox" aria-label={t('Enable automatic archiving')} checked={config.enable_auto_archive} onChange={event => updateAutoArchive(event.currentTarget.checked)} /><span>{config.enable_auto_archive ? t('On') : t('Off')}</span></label></div>
+            <div className="config-card-heading"><span className="config-section-icon"><Zap size={20} aria-hidden="true" /></span><div><h2 id="automatic-heading">{t('Automatic Archiving')}</h2></div><label className="config-auto-toggle"><input className="config-switch" type="checkbox" aria-label={t('Enable automatic archiving')} checked={config.enable_auto_archive} onChange={event => updateAutoArchive(event.currentTarget.checked)} /><span>{config.enable_auto_archive ? t('On') : t('Off')}</span></label></div>
             {(['match_urls', 'exclude_urls'] as const).map(name => (
               <UrlRules key={name} name={name} value={config[name]}
                 selected={name === 'match_urls' ? config.match_url_presets : config.exclude_url_presets}

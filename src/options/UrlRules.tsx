@@ -35,7 +35,7 @@ export function UrlRules({ name, value, selected, onChange }: {
   onChange: (patch: ConfigPatch) => void;
 }) {
   const allow = name === 'match_urls';
-  const title = allow ? t('Allowlist') : t('Denylist');
+  const title = allow ? t('Sites to save') : t('Sites to skip');
   const Icon = allow ? CircleCheck : ShieldCheck;
   const modes = {
     domain: t('Exact domain'), subdomains: t('Domain + subdomains'),
@@ -89,7 +89,7 @@ export function UrlRules({ name, value, selected, onChange }: {
       <div className="rule-heading">
         <div>
           <h3 id={name + '-title'}><Icon size={17} aria-hidden="true" />{title}<span aria-hidden="true">{custom.length + active.length}</span></h3>
-          <p>{allow ? t('Save pages from these sites.') : t('Always skip these pages, even on allowed sites.')}</p>
+          <p>{allow ? t('ArchiveBox will automatically save URLs you visit on these sites as you browse.') : t('ArchiveBox will skip these URLs, even on sites you’ve chosen to save.')}</p>
         </div>
         <div role="tablist" aria-label={title}>
           {(['normal', 'regex'] as const).map(key => <button type="button" key={key} role="tab"

@@ -45,7 +45,7 @@ try {
   const fullPage = options.getByLabel('Save full-page screenshots locally', { exact: true });
   const enabled = options.getByLabel('Enable automatic archiving', { exact: true });
   const showRegex = async () => {
-    for (const group of ['Allowlist', 'Denylist']) {
+    for (const group of ['Sites to save', 'Sites to skip']) {
       await options.getByRole('group', { name: group }).getByRole('tab', { name: 'Regex' }).click();
     }
   };

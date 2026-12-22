@@ -108,7 +108,7 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
     await options.getByRole('button', { name: 'Configuration', exact: true }).click();
     await options.getByLabel('Save MHTML snapshots locally', { exact: true }).click();
     await expect(options.getByLabel('Save MHTML snapshots locally', { exact: true })).toBeChecked();
-    await options.getByRole('group', { name: 'Allowlist' }).getByRole('tab', { name: 'Regex' }).click();
+    await options.getByRole('group', { name: 'Sites to save' }).getByRole('tab', { name: 'Regex' }).click();
     await options.getByLabel('Match URL regex', { exact: true }).fill('/automatic$');
     await options.getByLabel('Enable automatic archiving', { exact: true }).click();
     await expect(options.getByLabel('Enable automatic archiving', { exact: true })).toBeChecked();

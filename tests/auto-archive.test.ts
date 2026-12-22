@@ -21,7 +21,7 @@ test('automatic archiving obeys changed URL patterns and the off switch', async 
     await options.getByLabel('Save viewport screenshots locally', { exact: true }).uncheck();
     await options.getByLabel('Save MHTML snapshots locally', { exact: true }).uncheck();
     const showRegex = async () => {
-      for (const group of ['Allowlist', 'Denylist']) {
+      for (const group of ['Sites to save', 'Sites to skip']) {
         await options.getByRole('group', { name: group }).getByRole('tab', { name: 'Regex' }).click();
       }
     };
@@ -94,8 +94,8 @@ test('automatic archiving combines domain and path rules, regex and presets acro
   try {
     const page = await harness.context.newPage();
     await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
-    const allow = page.getByRole('group', { name: 'Allowlist' });
-    const deny = page.getByRole('group', { name: 'Denylist' });
+    const allow = page.getByRole('group', { name: 'Sites to save' });
+    const deny = page.getByRole('group', { name: 'Sites to skip' });
     const entries = allow.getByRole('textbox');
     await expect(allow.getByRole('tab', { name: 'Normal' })).toHaveAttribute('aria-selected', 'true');
     await entries.fill('news.ycombinator.com\nhttps://archive.org/details\nnews.ycombinator.com');
@@ -143,8 +143,8 @@ test('category switches keep personal rules intact and separate posts from messa
   try {
     const page = await harness.context.newPage();
     await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
-    const allow = page.getByRole('group', { name: 'Allowlist' });
-    const deny = page.getByRole('group', { name: 'Denylist' });
+    const allow = page.getByRole('group', { name: 'Sites to save' });
+    const deny = page.getByRole('group', { name: 'Sites to skip' });
     const social = allow.getByRole('checkbox', { name: 'Social media posts', exact: true });
     const messages = deny.getByRole('checkbox', { name: 'Direct messages', exact: true });
     await expect(social).not.toBeChecked();
@@ -175,10 +175,12 @@ test('four starting sites and private exclusions persist independently of custom
   try {
     const page = await harness.context.newPage();
     await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
-    const allow = page.getByRole('group', { name: 'Allowlist' });
-    const deny = page.getByRole('group', { name: 'Denylist' });
+    const allow = page.getByRole('group', { name: 'Sites to save' });
+    const deny = page.getByRole('group', { name: 'Sites to skip' });
     const enabled = page.getByLabel('Enable automatic archiving', { exact: true });
     await expect(enabled).not.toBeChecked();
+    await expect(allow.getByText('ArchiveBox will automatically save URLs you visit on these sites as you browse.', { exact: true })).toBeVisible();
+    await expect(deny.getByText('ArchiveBox will skip these URLs, even on sites you’ve chosen to save.', { exact: true })).toBeVisible();
     await expect(allow.getByRole('checkbox', { checked: true })).toHaveCount(4);
     for (const name of ['Wikipedia', 'GitHub', 'Hacker News', 'Internet Archive']) {
       await expect(allow.getByRole('checkbox', { name, exact: true })).toBeChecked();
@@ -214,11 +216,11 @@ test('an older explicit match expression never gains extra allowed sites', async
     await expect(page.getByLabel('Enable automatic archiving')).toBeVisible();
     await seedExtensionStorage(page, { match_urls: '^https://arxiv\\.org/', exclude_urls: '/account/', enable_auto_archive: true });
     await page.reload();
-    const allow = page.getByRole('group', { name: 'Allowlist' });
+    const allow = page.getByRole('group', { name: 'Sites to save' });
     await expect(allow.getByRole('checkbox', { checked: true })).toHaveCount(0);
     await allow.getByRole('tab', { name: 'Regex' }).click();
     await expect(allow.getByRole('textbox')).toHaveValue('^https://arxiv\\.org/');
-    await expect(page.getByRole('group', { name: 'Denylist' }).getByRole('checkbox', { name: 'Gmail' })).toBeChecked();
+    await expect(page.getByRole('group', { name: 'Sites to skip' }).getByRole('checkbox', { name: 'Gmail' })).toBeChecked();
     await expect(page.getByRole('button', { name: 'Remove /account/' })).toBeVisible();
   } finally { await harness.close(); }
 });
