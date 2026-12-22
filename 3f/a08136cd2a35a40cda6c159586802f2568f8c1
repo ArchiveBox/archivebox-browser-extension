@@ -1,0 +1,87 @@
+public/fonts/open-sans/OFL.txt
+  s_71f532d7262f2c::t_7356083298bd74 1-92
+scripts/capture-screenshots.mjs
+  s_71f532d7262f2c::t_4ca1419b81e78e 125-126,133,148,150,161,165,213,220
+scripts/test-agent-task-live.mjs
+  s_71f532d7262f2c::t_7898faa7e7e74f 17
+scripts/test-auto-archive-live.mjs
+  s_71f532d7262f2c::t_639dd46aa4229b 31,79,150
+scripts/test-legacy-live.mjs
+  s_71f532d7262f2c::t_8e9fa8cf884fba 52
+scripts/test-multiserver-live.mjs
+  s_71f532d7262f2c::t_a1d54eaae7c27d 51,73,78
+scripts/test-popup-delivery-live.mjs
+  s_71f532d7262f2c::t_56e5c6443d158b 85,109
+scripts/test-retention-live.mjs
+  s_71f532d7262f2c::t_7d292989d4d4ca 23-24
+scripts/test-sync-status-live.mjs
+  s_71f532d7262f2c::t_18ff8cc02a975a 24-25,168
+src/components/SnapshotSyncStatus.tsx
+  s_71f532d7262f2c::t_add4675be86a46 27,39
+src/lib/downloads.ts
+  s_71f532d7262f2c::t_1b6a33f0a33c44 58-102
+src/lib/i18nMessages.ts
+  s_71f532d7262f2c::t_d5dba6d6457056 44,783,1519,2194,2869,3544
+src/options/OptionsApp.tsx
+  s_71f532d7262f2c::t_b01bf9b3c3a557 9-14,32-34,61-63,130-137,139,237,244-249,363-364,389,830-831,833-834,837-847,888,890,893,928-929,940-943,1266,1268,1374-1376,2135-2137,2148-2150,2164,2305,2317,2320,2322,2324,2338,2340-2342,2345-2349,2357,2361,2365-2385,2387-2388,2391-2395,2397,2450-2451,2461,2464,2466-2470,2500-2505,2517,2539
+src/options/options.css
+  s_71f532d7262f2c::t_85d6e03c2bc229 1-9,11-23,26-31,55,161,169-172,175-177,181-183,191-193,196-198,200-206,208,212-213,219,249-268,270,272,274-276,279-281,285-286,327,370-378,381,385-392,394,396,399-403,420,445-448,457-461,467,477,482,486,490-491,500-505,508,523-525,527,529,531-532,534-535,538,547-548,559,562-571,599,636-637,758-759,761,763-765,768-769,771-779,781,783-784,787-790,792,840,878-879,1057-1063,1067-1075,1080-1081,1083-1084,1086-1087,1089-1090,1098,1444-1445,1458,1482,1534,1542-1568,1570-1605,1607,1609-1621,1626-1629,1697-1698,1700,1710-1711,1715-1716,1727,1740,1799-1800,1803-1808,1810-1812,1814-1816,1818-1821,1824-1826
+src/options/tag-color-hues.json
+  s_71f532d7262f2c::t_127a9ea9ca9bc1 1
+src/options/tag-colors.ts
+  s_71f532d7262f2c::t_51415d7e87b8bb 2-20
+tests/auto-archive.test.ts
+  s_f67a35cccee7ec::t_6b0590b5f64aee 20,50
+tests/cookie-clearing.test.ts
+  s_71f532d7262f2c::t_2dc9da6c8bd98c 19,25,81
+tests/cookie-sync-ui.test.ts
+  s_71f532d7262f2c::t_5325e9e7882671 12,18,58,98,160
+tests/cookies-ui.test.ts
+  s_71f532d7262f2c::t_652351ece2f349 17,64,108,119
+tests/i18n.test.ts
+  s_71f532d7262f2c::t_f60a13706a9e62 44
+tests/metadata-upload.test.ts
+  s_71f532d7262f2c::t_279dab811f1ddd 19,45,74,102
+tests/options-responsive.test.ts
+  s_71f532d7262f2c::t_207c9707a9505c 1-3,31,33,73,75-82,87-102,124-125,129-136,138-139,141-143,145-147,149-150,169,182-184,195,213,239-244,320-380
+tests/persona-defaults.test.ts
+  s_71f532d7262f2c::t_e2794bcdb9389a 22,35,39,108
+tests/persona-identity-sync.test.ts
+  s_71f532d7262f2c::t_3561452b510652 15,40
+tests/persona-permissions.test.ts
+  s_71f532d7262f2c::t_e90b10b8a1f5ef 26,32,103,109,205,214
+tests/popup-delete.test.ts
+  s_71f532d7262f2c::t_73fbae3bef3b86 18
+tests/popup.test.ts
+  s_71f532d7262f2c::t_b08ceff89ef35a 1029,1031,1101,1172,1189,1256,1295,1367
+tests/retention.test.ts
+  s_71f532d7262f2c::t_853e329f8a0f06 24,68,114,143,157,187
+tests/safari-import.test.ts
+  s_71f532d7262f2c::t_456c7a9f6fbd52 23,55,61
+tests/sync-status.test.ts
+  s_71f532d7262f2c::t_6adeb7866cd5ea 20,24-25,38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3fa08136cd2a35a40cda6c159586802f2568f8c1",
+  "prompts": {},
+  "sessions": {
+    "s_71f532d7262f2c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c2e-4328-7151-b1c1-38a9e8f8e120",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    },
+    "s_f67a35cccee7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c2c-0296-7c21-be8f-7ff9c027ef37",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
