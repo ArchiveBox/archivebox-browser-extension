@@ -146,12 +146,36 @@ try {
     blocked.push(url);
     console.log(`PASS: ${setting} during a real full-page capture prevented submission.`);
   }
-  // Exclusion rules do not revoke an explicit Save/Sync action.
+  // Replace the deliberately broken regex so Sync must identify a matching
+  // rule, not just warn that it couldn't check the selection.
+  await field('Exclude URL regex').fill('/exclude-');
+  await waitForSavedSettings(options);
   await options.getByRole('button', { name: 'Library', exact: true }).click();
   await options.locator('.saved-url-table tbody tr').filter({ hasText: blocked[1] }).locator('input[type="checkbox"]').check();
-  await options.getByRole('button', { name: 'Sync', exact: true }).click();
+  const sync = options.getByRole('button', { name: 'Sync', exact: true });
+  const beforeSync = (await entries()).filter(entry => entry.url === blocked[1]);
+  expect(beforeSync).toHaveLength(1);
+  for (const accept of [false, true]) {
+    const [dialog] = await Promise.all([
+      options.waitForEvent('dialog').then(async dialog => {
+        if (accept) await dialog.accept();
+        else await dialog.dismiss();
+        return dialog;
+      }),
+      sync.click(),
+    ]);
+    expect(dialog.type()).toBe('confirm');
+    expect(dialog.message()).toContain('Custom rule (line 1)');
+    expect(dialog.message()).toContain('Settings → Automatic Archiving → Sites to skip');
+    if (!accept) {
+      expect((await entries()).filter(entry => entry.url === blocked[1])).toEqual(beforeSync);
+      expect(submitted).not.toContain(blocked[1]);
+      expect(await serverSnapshots(blocked[1])).toEqual([]);
+    }
+  }
   await expect.poll(async () => (await serverSnapshots(blocked[1])).length).toBe(1);
-  console.log('PASS: explicitly syncing an excluded URL still works.');
+  expect(submitted.filter(url => url === blocked[1])).toHaveLength(1);
+  console.log('PASS: only confirmed Sync uploads an excluded URL.');
 } finally {
   await harness.close();
   await new Promise((resolve, reject) => source.close(error => error ? reject(error) : resolve()));
