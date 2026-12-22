@@ -2321,6 +2321,7 @@ function OptionsMain() {
                         <item.Icon aria-hidden="true" />{item.format.toUpperCase()}
                       </button>
                     ))}
+                    <hr />
                     <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={() => exportSelectedFiles('png')}>
                       <Camera aria-hidden="true" />PNG ({t("Screenshot")})
                     </button>

@@ -381,6 +381,12 @@ code {
   box-shadow: 0 6px 20px #10182826;
 }
 
+.export-menu__items hr {
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--ab-rule);
+}
+
 .export-menu__items button {
   display: flex;
   align-items: center;
