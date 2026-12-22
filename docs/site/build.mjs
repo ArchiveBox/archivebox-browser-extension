@@ -108,6 +108,13 @@ for (const language of languages) {
   const source = await readFile(path.join(site, language, 'index.html'), 'utf8');
   await writeFile(path.join(target, 'index.html'), source.replaceAll('__BASE__', base));
 }
+// The shared marquee copies only the gallery's img tags. Frame the final
+// markup so the gallery, strip and setup instructions all keep their links.
+for (const route of ['', 'screenshots', ...languages]) {
+  const file = path.join(output, route, 'index.html');
+  const html = await readFile(file, 'utf8');
+  await writeFile(file, html.replace(/<img\b[^>]*\bsrc="[^"]*\/screenshots\/popup-[^"]+"[^>]*>/g, '<span class="popup-frame">$&</span>'));
+}
 const sitemapUrls = ['', ...languages.map((language) => `${language}/`), 'screenshots/'];
 await writeFile(path.join(output, 'robots.txt'), 'User-agent: *\nAllow: /\n\nSitemap: https://extension.archivebox.io/sitemap.xml\n');
 await writeFile(path.join(output, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${sitemapUrls.map((route) => `<url><loc>https://extension.archivebox.io/${route}</loc></url>`).join('')}</urlset>\n`);

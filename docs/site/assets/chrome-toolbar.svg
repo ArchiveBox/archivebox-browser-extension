@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="76">
+  <style>
+    text { font: 13px Arial, sans-serif; fill: #25272b }
+    path { fill: none; stroke: #414549; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
+    .compact { display: none }
+    @media (max-width: 460px) {
+      .compact { display: initial }
+      .wide { display: none }
+      .address { transform: translateX(-68px) }
+    }
+    @media (max-width: 280px) {
+      .address text { font-size: 10px }
+    }
+  </style>
+  <!-- Tab strip -->
+  <rect width="100%" height="36" fill="#dce4f1"/>
+  <circle cx="18" cy="18" r="6" fill="#ff5f57"/>
+  <circle cx="38" cy="18" r="6" fill="#febc2e"/>
+  <circle cx="58" cy="18" r="6" fill="#28c840"/>
+  <g class="wide">
+    <path d="M72 36q8 0 8-8V16q0-10 10-10h250q10 0 10 10v12q0 8 8 8" style="fill:white;stroke:none"/>
+    <path d="M94 14h9l4 4v10H94zM103 14v5h4"/>
+    <text x="116" y="26" textLength="185" lengthAdjust="spacingAndGlyphs">Organizing bookmarks with tags</text>
+    <path d="M327 18l7 7m0-7-7 7M367 21h12m-6-6v12"/>
+  </g>
+  <g class="compact">
+    <path d="M72 36q8 0 8-8V16q0-10 10-10h120q10 0 10 10v12q0 8 8 8" style="fill:white;stroke:none"/>
+    <text x="92" y="26" textLength="90" lengthAdjust="spacingAndGlyphs">Organizing bo…</text>
+    <path d="M197 18l7 7m0-7-7 7M232 21h12m-6-6v12"/>
+  </g>
+  <!-- Omnibox and navigation -->
+  <rect y="36" width="100%" height="40" fill="white"/>
+  <path d="M27 56H14l6-6m-6 6 6 6"/>
+  <g class="wide">
+    <path opacity=".45" d="M46 56h13l-6-6m6 6-6 6"/>
+    <path d="M92 54a7 7 0 1 0 0 5m0-10v5h-5"/>
+  </g>
+  <g class="address">
+    <rect x="106" y="41" width="100%" height="30" rx="15" fill="#eef2f9"/>
+    <circle cx="123" cy="56" r="11" fill="white"/>
+    <path d="M118 53h2m3 0h5m-10 6h5m3 0h2"/>
+    <circle cx="121" cy="53" r="2" fill="#414549"/>
+    <circle cx="125" cy="59" r="2" fill="#414549"/>
+    <text x="143" y="61">127.0.0.1</text>
+  </g>
+  <!-- Anchor the controls to the right edge at every frame width. -->
+  <svg x="100%" overflow="visible">
+    <g transform="translate(-142 0)">
+      <rect y="41" width="142" height="30" fill="white"/>
+      <circle cy="56" r="15" fill="#eef2f9"/>
+      <path class="wide" d="M-7 48l2.4 5 5.6.8-4 4 .9 5.5-4.9-2.6-5 2.6 1-5.5-4-4 5.5-.8z"/>
+      <circle cx="36" cy="56" r="15" fill="#d3e3fd"/>
+      <path d="M61 50h4a3 3 0 1 1 6 0h4v4a3 3 0 1 1 0 6v3h-5a2.5 2.5 0 1 0-5 0h-4v-4a2.5 2.5 0 1 0 0-5zM87 47v18"/>
+      <circle cx="104" cy="56" r="10" fill="#4774b5"/>
+      <circle cx="104" cy="53" r="3" fill="white"/>
+      <path d="M98 62a6 5 0 0 1 12 0" style="fill:white;stroke:none"/>
+      <g fill="#414549">
+        <circle cx="126" cy="50" r="1.6"/>
+        <circle cx="126" cy="56" r="1.6"/>
+        <circle cx="126" cy="62" r="1.6"/>
+      </g>
+    </g>
+  </svg>
+  <rect y="75" width="100%" height="1" fill="#ccd1da"/>
+</svg>

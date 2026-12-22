@@ -6,10 +6,29 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, expect } from '@playwright/test';
 
+// A short popup must fit inside its browser frame even when the strip
+// or gallery is larger than the original capture in either direction.
+async function checkPopups(page) {
+  const popups = page.locator('main img[src*="/screenshots/popup-"]:visible');
+  assert(await popups.count() > 0);
+  for (const popup of await popups.all()) {
+    await popup.evaluate(image => image.scrollIntoView({ behavior: 'instant', inline: 'center', block: 'center' }));
+    await expect.poll(() => popup.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true);
+    await popup.evaluate(image => {
+      const box = image.getBoundingClientRect();
+      if (box.width > image.naturalWidth + 1 || box.height > image.naturalHeight + 1)
+        throw new Error(`Enlarged popup: ${image.src} at ${box.width} × ${box.height}`);
+      const frame = image.parentElement.getBoundingClientRect();
+      if (box.top <= frame.top || box.bottom > frame.bottom || box.left < frame.left || box.right > frame.right)
+        throw new Error(`Popup outside browser frame: ${image.src}`);
+    });
+  }
+}
+
 const root = fileURLToPath(new URL('../docs/site/_site/', import.meta.url));
 const baseIndex = process.argv.indexOf('--baseurl');
 const prefix = `/${(baseIndex < 0 ? '' : process.argv[baseIndex + 1] ?? '').replace(/^\/+|\/+$/g, '')}`.replace(/\/$/, '') + '/';
-const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, 'http://localhost').pathname);
@@ -33,7 +52,8 @@ let browser;
 try {
   const args = JSON.parse(process.env.CHROME_ARGS_EXTRA || '[]');
   browser = await chromium.launch({ executablePath, headless: true, args });
-  const page = await browser.newPage();
+  // Keep the marquee stationary while scrolling to each lazy-loaded popup.
+  const page = await browser.newPage({ reducedMotion: 'reduce' });
   const pageErrors = [];
   page.on('pageerror', (error) => pageErrors.push(error.message));
   const failedLocalResources = [];
@@ -65,6 +85,7 @@ try {
             await image.scrollIntoViewIfNeeded();
             await expect.poll(() => image.evaluate((element) => element.complete && element.naturalWidth > 0)).toBe(true);
           }
+          await checkPopups(page);
         }
       } else {
         await expect(page.locator('#screenshots')).toBeVisible();
@@ -79,6 +100,7 @@ try {
             if (!image.naturalWidth) throw new Error(`Broken screenshot: ${source}`);
           }
         });
+        await checkPopups(page);
       }
       await page.evaluate(() => window.scrollTo(0, 0));
       await page.screenshot({ path: path.join(evidence, `${route ? 'gallery' : 'home'}-${width}.png`) });
