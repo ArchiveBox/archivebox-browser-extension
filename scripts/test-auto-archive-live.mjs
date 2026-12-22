@@ -44,7 +44,13 @@ try {
   }
   const fullPage = options.getByLabel('Save full-page screenshots locally', { exact: true });
   const enabled = options.getByLabel('Enable automatic archiving', { exact: true });
-  const field = label => options.locator('.field').filter({ has: options.getByText(label, { exact: true }) }).locator('input');
+  const showRegex = async () => {
+    for (const group of ['Allowlist', 'Denylist']) {
+      await options.getByRole('group', { name: group }).getByRole('tab', { name: 'Regex' }).click();
+    }
+  };
+  await showRegex();
+  const field = label => options.getByLabel(label, { exact: true });
   await field('Match URL regex').fill('.*');
   await enabled.click();
   await expect(enabled).toBeChecked();
@@ -71,6 +77,7 @@ try {
     await waitForSavedSettings(options);
     await options.reload();
     await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await showRegex();
     await expect(field('Exclude URL regex')).toHaveValue(pattern);
     for (let visit = 0; visit < 2; visit += 1) {
       const url = `${origin}/excluded-${visit}-${Date.now()}`;

@@ -24,7 +24,7 @@ test('snapshot metadata is the parent of local outputs and keeps their retention
     const configure = () => page.getByRole('button', { name: 'Configuration', exact: true }).click();
     await configure();
     const rows = page.locator('.capture-output');
-    await expect(rows.first().getByRole('heading', { name: 'Snapshot metadata', exact: true })).toBeVisible();
+    await expect(rows.first().getByRole('heading', { name: 'Page details', exact: true })).toBeVisible();
     const metadata = page.getByLabel('Save snapshot metadata locally', { exact: true });
     const ttl = page.getByLabel('Snapshot metadata retention', { exact: true });
     const outputLabels = ['Save viewport screenshots locally', 'Save full-page screenshots locally', 'Save MHTML snapshots locally'];
@@ -43,7 +43,7 @@ test('snapshot metadata is the parent of local outputs and keeps their retention
     for (const label of ['Viewport screenshot retention', 'Full-page screenshot retention', 'MHTML retention']) {
       const select = page.getByLabel(label, { exact: true });
       await expect(select).toHaveValue('snapshot');
-      await expect(select.locator('option')).toHaveText(['Same as metadata', '1 minute', '1 day']);
+      await expect(select.locator('option')).toHaveText(['Same as page details', '1 minute', '1 day']);
     }
     await waitForSavedSettings(page);
     await page.reload(); await configure();
@@ -73,7 +73,7 @@ test('capture retention inherits the snapshot limit and persists shorter per-typ
     const mhtml = page.getByLabel('MHTML retention', { exact: true });
     for (const select of [viewport, fullPage, mhtml]) {
       await expect(select).toHaveValue('snapshot');
-      await expect(select.locator('option')).toHaveText(['Same as metadata', '1 minute', '1 day', '30 days']);
+      await expect(select.locator('option')).toHaveText(['Same as page details', '1 minute', '1 day', '30 days']);
     }
     await snapshot.selectOption('never');
     await expect(mhtml.locator('option').last()).toHaveText('Keep forever');
@@ -89,7 +89,7 @@ test('capture retention inherits the snapshot limit and persists shorter per-typ
     await snapshot.selectOption('86400000');
     await expect(fullPage).toHaveValue('86400000');
     for (const select of [viewport, fullPage, mhtml]) {
-      await expect(select.locator('option')).toHaveText(['Same as metadata', '1 minute', '1 day']);
+      await expect(select.locator('option')).toHaveText(['Same as page details', '1 minute', '1 day']);
     }
     await fullPage.selectOption('snapshot');
     await waitForSavedSettings(page);

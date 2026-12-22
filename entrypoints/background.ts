@@ -1,4 +1,4 @@
-import { siteCookieSource } from '@/src/lib/siteRules';
+import { siteCookieSource, urlRulesMatch } from '@/src/lib/siteRules';
 import { copySiteCookiesToPersona, handleActionMenu, rebuildActionMenus } from '@/src/lib/actionMenu';
 import { defaultServers, requireServer } from '@/src/lib/server_registry';
 import { configureLocalRetention, withSnapshotArtifacts } from '@/src/lib/retention';
@@ -812,8 +812,8 @@ async function shouldAutoArchive(url: string): Promise<boolean> {
     if (!enable_auto_archive || !match_urls.trim()) return false;
     if (config.servers.some((server) => server.server && archiveBoxServerUrlMatches(server.server, url))) return false;
 
-    if (!new RegExp(match_urls).test(url)) return false;
-    if (exclude_urls.trim() && new RegExp(exclude_urls).test(url)) return false;
+    if (!urlRulesMatch(match_urls, url)) return false;
+    if (urlRulesMatch(exclude_urls, url)) return false;
 
     return true;
   } catch (error) {

@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { actionMenuItems, isClickedPageTab, menuAction, pageSaveId } from '../src/lib/actionMenuItems';
-import { siteCookieSource, siteHostname, siteRulePatch, siteUrlPattern } from '../src/lib/siteRules';
+import { siteCookieSource, siteHostname, siteRulePatch, siteUrlPattern, urlRulesMatch, composeUrlRule, describeUrlRule } from '../src/lib/siteRules';
 
 test('native-menu domain rules match exact hosts, never substring lookalikes', () => {
   const pattern = new RegExp(siteUrlPattern('www.example.com'));
@@ -24,16 +24,14 @@ test('enabling one domain never revives a disabled global allow rule', () => {
 
 test('allow and deny compose with existing enabled policy without weakening unrelated exclusions', () => {
   const patch = siteRulePatch('^https://existing\\.test/', 'private|^https://blocked\\.test/', true, 'example.com', true);
-  const allow = new RegExp(patch.match_urls!);
-  const deny = new RegExp(patch.exclude_urls);
-  expect(allow.test('https://existing.test/')).toBe(true);
-  expect(allow.test('https://example.com/private')).toBe(true);
-  expect(deny.test('https://example.com/private')).toBe(false);
-  expect(deny.test('https://existing.test/private')).toBe(true);
-  expect(deny.test('https://blocked.test/')).toBe(true);
+  expect(urlRulesMatch(patch.match_urls!, 'https://existing.test/')).toBe(true);
+  expect(urlRulesMatch(patch.match_urls!, 'https://example.com/private')).toBe(true);
+  expect(urlRulesMatch(patch.exclude_urls, 'https://example.com/private')).toBe(false);
+  expect(urlRulesMatch(patch.exclude_urls, 'https://existing.test/private')).toBe(true);
+  expect(urlRulesMatch(patch.exclude_urls, 'https://blocked.test/')).toBe(true);
   const blocked = siteRulePatch(patch.match_urls!, patch.exclude_urls, true, 'example.com', false);
-  expect(new RegExp(blocked.exclude_urls).test('https://example.com/')).toBe(true);
-  expect(new RegExp(blocked.exclude_urls).test('https://existing.test/private')).toBe(true);
+  expect(urlRulesMatch(blocked.exclude_urls, 'https://example.com/')).toBe(true);
+  expect(urlRulesMatch(blocked.exclude_urls, 'https://existing.test/private')).toBe(true);
   expect(() => siteRulePatch('[', '', false, 'example.com', true)).toThrow();
 });
 
@@ -75,4 +73,30 @@ test('page actions require the clicked normal top-level document, not a stale ta
   expect(isClickedPageTab({ ...tab, pendingUrl: 'https://navigating.test/' }, url)).toBe(false);
   expect(isClickedPageTab({ id: 42, url: 'chrome://settings/' }, 'chrome://settings/')).toBe(false);
   expect(isClickedPageTab({ id: 42, url: 'https://user:dummy@clicked.test/' }, 'https://user:dummy@clicked.test/')).toBe(false);
+});
+
+test('normal rules escape paths and preserve host, port and path boundaries', () => {
+  for (const [entry, mode, match, miss] of [
+    ['archivebox.io', 'domain', 'https://archivebox.io/about', 'https://docs.archivebox.io/'],
+    ['wikipedia.org', 'subdomains', 'https://en.m.wikipedia.org/wiki/Tree', 'https://notwikipedia.org/'],
+    ['archive.org:8080/a+b.html', 'path', 'https://archive.org:8080/a+b.html?q=1', 'https://archive.org:8080/ab.html'],
+    ['github.com/ArchiveBox', 'descendants', 'https://github.com/ArchiveBox/ArchiveBox', 'https://github.com/ArchiveBoxes'],
+    ['[::1]:8080', 'domain', 'http://[::1]:8080/', 'http://[::1]:8081/'],
+  ] as const) {
+    const pattern = composeUrlRule(entry, mode)!;
+    expect(describeUrlRule(pattern)).toEqual({ entry, mode });
+    expect(urlRulesMatch(pattern, match)).toBe(true);
+    expect(urlRulesMatch(pattern, miss)).toBe(false);
+  }
+  for (const entry of ['file:///tmp', 'user@archive.org', 'archive.org:99999', 'bad host', '*.archive.org']) {
+    expect(composeUrlRule(entry, 'domain')).toBeNull();
+  }
+  expect(describeUrlRule('(archive.org)|(wikipedia.org)')).toBeNull();
+});
+
+test('each line keeps its own captures and a broken regex stops matching', () => {
+  expect(urlRulesMatch('^https://(archive|wikipedia)\\.org/\n/(a)\\1$', 'https://github.com/aa')).toBe(true);
+  expect(urlRulesMatch('\n \n', 'https://archivebox.io/')).toBe(false);
+  expect(() => urlRulesMatch('.*\n[', 'https://archivebox.io/')).toThrow();
+  expect(() => siteRulePatch('.*', 'logout\n[', true, 'archive.org', true)).toThrow();
 });

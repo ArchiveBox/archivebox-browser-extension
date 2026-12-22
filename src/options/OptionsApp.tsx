@@ -1,4 +1,5 @@
 import { SetupGuide } from './SetupGuide';
+import { UrlRules } from './UrlRules';
 import { localServer } from '@/src/lib/localServer';
 import { activeServer, requireServer } from '@/src/lib/server_registry';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -33,9 +34,9 @@ import { Zip, ZipDeflate } from 'fflate';
 import { TagChip, TagInputChip, TagList } from '@/src/components/Tags';
 import { SnapshotSyncStatus } from '@/src/components/SnapshotSyncStatus';
 import { refreshSnapshotArtifactReceipts } from '@/src/lib/archiveboxArtifacts';
-import { getServerPersonas, submitSnapshot, addToArchiveBox, archiveBoxServerUrlMatches, removeFromArchiveBox, requestServerHostPermission, syncArchiveBoxSnapshotTags, testApiKey, testServerUrl } from '@/src/lib/archivebox';
+import { getServerPersonas, submitSnapshot, addToArchiveBox, archiveBoxServerUrlMatches, isArchiveablePageUrl, removeFromArchiveBox, requestServerHostPermission, syncArchiveBoxSnapshotTags, testApiKey, testServerUrl } from '@/src/lib/archivebox';
 import { defaultTabManagerPlusExtensionId, mhtmlUnsupportedMessage, supportsMhtmlCapture, supportsDirectBrowserImport, singleFileCompanion } from '@/src/lib/browserCapabilities';
-import { siteHostname } from '@/src/lib/siteRules';
+import { siteHostname, urlRulesMatch } from '@/src/lib/siteRules';
 import { loadBookmarkSnapshots, loadHistorySnapshots, loadSafariExportSnapshots, type SafariImportSource } from '@/src/lib/browserData';
 import { formatCookiesForExport, getCookiesByDomain } from '@/src/lib/cookies';
 import { CookieSitePicker } from './CookieSitePicker';
@@ -869,7 +870,7 @@ function OptionsMain() {
   const [modalTags, setModalTags] = useState<string[]>([]);
   const [newTag, setNewTag] = useState('');
   const [inlineTagEditor, setInlineTagEditor] = useState<{ snapshot_id: string; value: string } | null>(null);
-  const [testUrl, setTestUrl] = useState('https://example.com');
+  const [testUrl, setTestUrl] = useState('');
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [savedUrlSortKey, setSavedUrlSortKey] = useState<SavedUrlSortKey>('date');
   const [savedUrlSortDirection, setSavedUrlSortDirection] = useState<SortDirection>('desc');
@@ -1458,26 +1459,27 @@ function OptionsMain() {
   }
 
   async function testUrlPatterns() {
-    const url = testUrl.trim();
-    if (!url) {
+    if (!isArchiveablePageUrl(testUrl.trim())) {
       setTestStatus({ kind: 'error', text: t("Please enter a URL to test") });
       return;
     }
-    if (archiveBoxServerUrlMatches((server?.server || ''), url)) {
+    // Test against the canonical address a browser reports for a visited tab.
+    const url = new URL(testUrl.trim()).href;
+    if (config.servers.some(item => item.server && archiveBoxServerUrlMatches(item.server, url))) {
       setTestStatus({ kind: 'warning', text: t("ArchiveBox server URLs are ignored.") });
       return;
     }
 
     let shouldArchive = false;
     try {
-      shouldArchive = new RegExp(config.match_urls || /^$/).test(url);
+      shouldArchive = urlRulesMatch(config.match_urls, url);
     } catch (error) {
       setTestStatus({ kind: 'error', text: t("Error with match pattern: $1", (error as Error).message) });
       return;
     }
 
     try {
-      if (new RegExp(config.exclude_urls || /^$/).test(url)) {
+      if (urlRulesMatch(config.exclude_urls, url)) {
         setTestStatus({ kind: 'warning', text: t("URL is excluded from auto-archiving") });
         return;
       }
@@ -1560,6 +1562,7 @@ function OptionsMain() {
       if (!granted && !(await browser.permissions.contains({ permissions: ['tabs'], origins: ['<all_urls>'] }).catch(() => false))) return;
     }
     await saveConfig({ enable_auto_archive: enabled });
+    setTestStatus({ kind: 'idle', text: '' });
   }
 
   async function requestLocalCaptureStorage(): Promise<boolean> {
@@ -2433,11 +2436,11 @@ function OptionsMain() {
           </div>
           </section>
           <section className="panel config-card" aria-labelledby="outputs-heading">
-            <div className="config-card-heading"><span className="config-section-icon"><HardDrive size={20} aria-hidden="true" /></span><div><h2 id="outputs-heading">{t('Capture & storage')}</h2><p>{t('Choose local captures and uploads for each output type.')}</p></div></div>
+            <div className="config-card-heading"><span className="config-section-icon"><HardDrive size={20} aria-hidden="true" /></span><div><h2 id="outputs-heading">{t('Capture & storage')}</h2><p>{t('Keep a copy in this browser, send it to your ArchiveBox server, or do both.')}</p></div></div>
             <div className="capture-grid">
               <div className="capture-grid-head" aria-hidden="true"><span>{t('Output type')}</span><span><HardDrive size={13} />{t('Save locally')}</span><span><Upload size={13} />{t('Upload')}</span><span><Clock3 size={13} />{t('Keep locally')}</span></div>
               <div className="capture-output capture-output--metadata">
-                <div className="capture-output-name"><span className="capture-output-icon capture-output-icon--metadata"><Database size={21} aria-hidden="true" /></span><div><h3>{t('Snapshot metadata')}</h3><p>{t('URL, title, tags & upload history')}</p></div></div>
+                <div className="capture-output-name"><span className="capture-output-icon capture-output-icon--metadata"><Database size={21} aria-hidden="true" /></span><div><h3>{t('Page details')}</h3><p>{t('URL, title, tags & upload history')}</p></div></div>
                 <label className="capture-choice"><span>{t('Save locally')}</span><input className="config-switch" type="checkbox" aria-label={t('Save snapshot metadata locally')} checked={config.save_snapshots_locally} onChange={event => saveConfig({ save_snapshots_locally: event.currentTarget.checked })} /></label>
                 <label className="capture-choice"><span>{t('Upload')}</span><input className="config-switch" type="checkbox" aria-label={t('Upload snapshot metadata to server')} checked={Boolean(server?.policy.upload_metadata_to_server)} onChange={event => saveServer({ policy: event.currentTarget.checked ? { upload_metadata_to_server: true }
                   // Captures upload into the server's snapshot, so they stop with it.
@@ -2448,9 +2451,9 @@ function OptionsMain() {
                 </select></label>
               </div>
               {([
-                { kind: 'viewport_screenshot', icon: Camera, title: t('Viewport screenshot'), detail: t('The visible part of the page · PNG'), local: 'save_viewport_screenshots_locally', upload: 'upload_viewport_screenshots_to_server', localLabel: t('Save viewport screenshots locally'), uploadLabel: t('Upload viewport screenshots to server'), retentionLabel: t('Viewport screenshot retention') },
+                { kind: 'viewport_screenshot', icon: Camera, title: t('Screenshot'), detail: t('The visible part of the page · PNG'), local: 'save_viewport_screenshots_locally', upload: 'upload_viewport_screenshots_to_server', localLabel: t('Save viewport screenshots locally'), uploadLabel: t('Upload viewport screenshots to server'), retentionLabel: t('Viewport screenshot retention') },
                 { kind: 'screenshot', icon: ScanLine, title: t('Full-page screenshot'), detail: t('The entire page, top to bottom · PNG'), local: 'save_screenshots_locally', upload: 'upload_screenshots_to_server', localLabel: t('Save full-page screenshots locally'), uploadLabel: t('Upload full-page screenshots to server'), retentionLabel: t('Full-page screenshot retention') },
-                { kind: 'mhtml', icon: FileCode2, title: t('Web page'), detail: t('HTML and page resources · MHTML'), local: 'save_mhtml_locally', upload: 'upload_mhtml_to_server', localLabel: t('Save MHTML snapshots locally'), uploadLabel: t('Upload MHTML snapshots to server'), retentionLabel: t('MHTML retention') },
+                { kind: 'mhtml', icon: FileCode2, title: t('Web page'), detail: t('A copy you can open offline · MHTML'), local: 'save_mhtml_locally', upload: 'upload_mhtml_to_server', localLabel: t('Save MHTML snapshots locally'), uploadLabel: t('Upload MHTML snapshots to server'), retentionLabel: t('MHTML retention') },
                 { kind: 'singlefile', icon: FileCode2, title: t('SingleFile HTML'), detail: t('Approve ArchiveBox in SingleFile on the first capture.'), local: 'save_singlefile_locally', upload: 'upload_singlefile_to_server', localLabel: t('Save SingleFile HTML snapshots locally'), uploadLabel: t('Upload SingleFile HTML snapshots to server'), retentionLabel: t('SingleFile retention') },
               ] as const).map(output => {
                 if (output.kind === 'singlefile' && !singleFileCompanion) return null;
@@ -2463,37 +2466,35 @@ function OptionsMain() {
                     const value = event.currentTarget.value;
                     void saveConfig({ capture_retention_ms: { [output.kind]: value === 'snapshot' ? null : value === 'never' ? 'never' : Number(value) as ConfigState['local_retention_ms'] } });
                   }}>
-                    <option value="snapshot">{t('Same as metadata')}</option>
+                    <option value="snapshot">{t('Same as page details')}</option>
                     {retentionDurations.filter(value => config.local_retention_ms === 'never' || (value !== 'never' && value <= config.local_retention_ms)).map(value => <option key={value} value={value}>{t(value === 'never' ? 'Keep forever' : value === 60000 ? '1 minute' : value === 86400000 ? '1 day' : value === 2592000000 ? '30 days' : '90 days')}</option>)}
                   </select></label>
                 </div>;
               })}
             </div>
             <StatusBadge status={localCaptureStatus} />
-            <details className="config-cleanup-help"><summary><ShieldCheck size={15} aria-hidden="true" />{t('Safe cleanup: server copies are always kept')}</summary><p>{t('File timers start after confirmed upload. Cleanup verifies the same server still has each file before deleting local data. Unuploaded files are kept. Individual file retention can be shorter than the snapshot default; the snapshot row and upload receipts remain until the snapshot expires.')}</p></details>
+            <details className="config-cleanup-help"><summary><ShieldCheck size={15} aria-hidden="true" />{t('Safe cleanup: server copies are always kept')}</summary><p>{t('The countdown starts after upload. Before removing a local copy, ArchiveBox checks that the server still has it.')}</p></details>
           </section>
           <section className="panel config-card" aria-labelledby="automatic-heading">
             <div className="config-card-heading"><span className="config-section-icon"><Zap size={20} aria-hidden="true" /></span><div><h2 id="automatic-heading">{t('Automatic Archiving')}</h2><p>{t('Capture visited pages that match your rules.')}</p></div><label className="config-auto-toggle"><input className="config-switch" type="checkbox" aria-label={t('Enable automatic archiving')} checked={config.enable_auto_archive} onChange={event => updateAutoArchive(event.currentTarget.checked)} /><span>{config.enable_auto_archive ? t('On') : t('Off')}</span></label></div>
-          <Field label={t("Match URL regex")}>
-            <input dir="ltr" aria-label={t("Match URL regex")} value={config.match_urls} onChange={(event) => saveConfig({ match_urls: event.currentTarget.value })} placeholder="(wikipedia.org)|(archive.org)|(github.com/ArchiveBox/ArchiveBox/$)" />
-          </Field>
-          <p className="help-text">{t("By default, pages are archived only when you click Save to ArchiveBox. Use")} <code>.*</code> {t("to archive all visited pages, though that is not recommended.")}</p>
-          <Field label={t("Exclude URL regex")}>
-            <input dir="ltr" aria-label={t("Exclude URL regex")} value={config.exclude_urls} onChange={(event) => saveConfig({ exclude_urls: event.currentTarget.value })} placeholder="(mail.google.com)|(password)|(login)|(logout)|(signup)|(register)" />
-          </Field>
-          <p className="help-text">{t("Exclude sensitive pages like inboxes, forms, corporate documents, banking sites, login/logout flows, and password pages.")}</p>
+            {(['match_urls', 'exclude_urls'] as const).map(name => (
+              <UrlRules key={name} name={name} value={config[name]} onChange={value => {
+                setTestStatus({ kind: 'idle', text: '' });
+                void saveConfig({ [name]: value });
+              }} />
+            ))}
           <Field label={t("Test URL")}>
             <input
               aria-label={t("Test URL")}
               value={testUrl}
-              onChange={(event) => setTestUrl(event.currentTarget.value)}
+              onChange={event => { setTestUrl(event.currentTarget.value); setTestStatus({ kind: 'idle', text: '' }); }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
                   testUrlPatterns();
                 }
               }}
-              dir="ltr" placeholder="https://example.com/article"
+              dir="ltr" placeholder="https://news.ycombinator.com/news"
             />
             <button onClick={testUrlPatterns}>{t("Submit Test")}</button>
             <StatusBadge status={testStatus} />
