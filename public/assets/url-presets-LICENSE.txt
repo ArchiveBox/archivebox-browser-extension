@@ -1,0 +1,11 @@
+Selected server domains from FediDB, Servers CSV (20 December 2026).
+https://fedidb.com/datasets
+Filtered by software and activity, sorted by hostname.
+
+Selected forum and webmail origins from the Google Chrome UX Report (November 2026).
+https://developer.chrome.com/docs/crux/methodology
+https://github.com/zakird/crux-top-lists
+Filtered by hostname and rank bucket, deduplicated and sorted.
+
+Both datasets are licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/

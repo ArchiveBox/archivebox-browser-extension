@@ -1,3 +1,4 @@
+import { defaultExclusions, defaultInclusions, urlPresets, type UrlPreset } from '../src/lib/urlPresets';
 import { expect, test } from '@playwright/test';
 import { actionMenuItems, isClickedPageTab, menuAction, pageSaveId } from '../src/lib/actionMenuItems';
 import { siteCookieSource, siteHostname, siteRulePatch, siteUrlPattern, urlRulesMatch, composeUrlRule, describeUrlRule } from '../src/lib/siteRules';
@@ -99,4 +100,57 @@ test('each line keeps its own captures and a broken regex stops matching', () =>
   expect(urlRulesMatch('\n \n', 'https://archivebox.io/')).toBe(false);
   expect(() => urlRulesMatch('.*\n[', 'https://archivebox.io/')).toThrow();
   expect(() => siteRulePatch('.*', 'logout\n[', true, 'archive.org', true)).toThrow();
+});
+
+test('preset hosts are distinct and anchored, with real per-site post and topic routes', () => {
+  const hosts = (key: UrlPreset) => new Set(urlPresets[key].rules.flatMap(rule => [...rule.hosts]));
+  expect(hosts('social').size).toBeGreaterThanOrEqual(500);
+  expect(hosts('forums').size).toBeGreaterThanOrEqual(500);
+  expect(hosts('research').size).toBeGreaterThanOrEqual(100);
+  const all = new Set(Object.values(urlPresets).flatMap(preset => preset.rules.flatMap(rule => [...rule.hosts])));
+  expect(all.size).toBeGreaterThan(3000);
+  expect([...all].filter(host => new URL('https://' + host).hostname !== host)).toEqual([]);
+  for (const [preset, good, bad] of [
+    ['social', 'x.com/ArchiveBoxApp/status/123', 'x.com/messages/123'],
+    ['social', 'www.facebook.com/groups/123/posts/456', 'www.facebook.com/messages/t/123'],
+    ['social', 'www.instagram.com/p/ABC123/', 'www.instagram.com/direct/inbox/'],
+    ['social', 'www.tiktok.com/@user/video/123', 'www.tiktok.com/inbox'],
+    ['social', 'bsky.app/profile/bsky.app/post/abcdef', 'bsky.app/profile/bsky.app'],
+    ['social', 'mastodon.social/@Mastodon/123', 'mastodon.social/conversations'],
+    ['forums', 'meta.discourse.org/t/welcome/123', 'meta.discourse.org/u/user/messages'],
+    ['forums', 'stackoverflow.com/questions/123/a', 'stackoverflow.com/users/123'],
+    ['forums', 'www.reddit.com/r/DataHoarder/comments/abc123/', 'www.reddit.com/message/inbox'],
+    ['research', 'arxiv.org/abs/1706.03762', 'arxiv.org.other.site/abs/1706.03762'],
+    ['government', 'www.gov.uk/check-uk-visa', 'gov.uk.other.site'],
+    ['government', 'dmv.ca.gov/', 'github.com/search?q=dmv.ca.gov'],
+    ['gmail', 'mail.google.co.uk/mail/u/0/', 'mail.google.co.uk.other.site/mail/u/0/'],
+    ['gmail', 'mail.google.com.br/mail/', 'docs.google.com.br/'],
+    ['documents', 'docs.google.co.jp/spreadsheets/d/123', 'www.google.co.jp/'],
+    ['messages', 'web.whatsapp.com/', 'whatsapp.com/'],
+    ['nsfw', 'www.onlyfans.com/', 'www.reddit.com/r/all/'],
+  ] as const) {
+    expect(urlRulesMatch('', 'https://' + good, [preset]), good).toBe(true);
+    expect(urlRulesMatch('', 'https://' + bad, [preset]), bad).toBe(false);
+  }
+});
+
+test('private routes override broad matches, with four initial allowed sites only', () => {
+  const included = (url: string) => urlRulesMatch('', url, defaultInclusions) && !urlRulesMatch('', url, defaultExclusions);
+  for (const page of ['en.wikipedia.org/wiki/History', 'github.com/ArchiveBox/ArchiveBox', 'news.ycombinator.com/news', 'archive.org/details/texts']) {
+    expect(included('https://' + page), page).toBe(true);
+  }
+  for (const page of [
+    'github.com/login', 'github.com/settings/tokens', 'news.ycombinator.com/logout?auth=abc',
+    'archive.org/account/login', 'en.wikipedia.org/wiki/Special:Preferences',
+    'mail.google.com/mail/u/0/#inbox', 'web.telegram.org/k/', 'www.messenger.com/t/123', 'voice.google.de/u/0/messages',
+    'www.instagram.com/direct/t/123', 'x.com/i/chat/123', 'twitter.com/messages', 'www.linkedin.com/messaging/',
+    'docs.google.com/presentation/d/123', 'www.office.com/', 'outlook.office365.com/mail/',
+    'secure.chase.com/', 'www.irs.gov/', 'mychart.clevelandclinic.org/', 'login.microsoftonline.com/',
+    'company.myworkday.com/', 'www.uscis.gov/', 'www.paypal.com/checkoutnow/', 'github.com/file?access_token=abc',
+  ]) {
+    expect(urlRulesMatch('', 'https://' + page, defaultExclusions), page).toBe(true);
+  }
+  expect(included('https://arxiv.org/abs/1706.03762')).toBe(false);
+  expect(siteRulePatch('', '', false, 'archivebox.io', true).match_url_presets).toEqual([]);
+  expect(() => urlRulesMatch('[', 'https://github.com/', defaultInclusions)).toThrow();
 });

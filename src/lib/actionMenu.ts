@@ -1,3 +1,4 @@
+import { matchesUrlPreset } from './urlPresets';
 import { localServer } from './localServer';
 import { actionMenuItems, isClickedPageTab, menuAction, pageSaveId } from './actionMenuItems';
 import { siteCookieSource, siteHostname, siteRulePatch } from './siteRules';
@@ -141,6 +142,10 @@ export async function handleActionMenu(
         return openOptions('Configuration', { menu_status: t('Automatic archiving needs tab and site permissions. Review them before enabling this domain.') });
       }
       const config = await getConfig();
+      // A broad site shortcut must not silently bypass private categories.
+      if (action === 'allow' && matchesUrlPreset(tab.url, config.exclude_url_presets)) {
+        return openOptions('Configuration', { menu_status: t('URL is excluded from auto-archiving') });
+      }
       await setConfig(siteRulePatch(config.match_urls, config.exclude_urls, config.enable_auto_archive, host, action === 'allow'));
       return openOptions('Configuration', { menu_status: action === 'deny' ? t('Automatic archiving blocked for $1.', host)
         : t('Automatic archiving enabled for $1. Previously inactive broad allow rules were not enabled.', host) });

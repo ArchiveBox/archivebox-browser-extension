@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
-import { launchExtension, readSnapshots, waitForSavedSettings } from './helpers/extension';
+import { launchExtension, readSnapshots, seedExtensionStorage, waitForSavedSettings } from './helpers/extension';
 
 test('automatic archiving obeys changed URL patterns and the off switch', async () => {
   const document = await readFile(new URL('./fixtures/auto-archive.html', import.meta.url));
@@ -135,5 +135,90 @@ test('automatic archiving combines domain and path rules, regex and presets acro
     await allow.getByRole('button', { name: 'Replace rules' }).click();
     await allow.getByRole('tab', { name: 'Regex' }).click();
     await expect(regex).toHaveValue(/^\^https\?.*archivebox\\\.io[^\n]*$/);
+  } finally { await harness.close(); }
+});
+
+test('category switches keep personal rules intact and separate posts from messages', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
+    const allow = page.getByRole('group', { name: 'Allowlist' });
+    const deny = page.getByRole('group', { name: 'Denylist' });
+    const social = allow.getByRole('checkbox', { name: 'Social media posts', exact: true });
+    const messages = deny.getByRole('checkbox', { name: 'Direct messages', exact: true });
+    await expect(social).not.toBeChecked();
+    await allow.getByRole('tab', { name: 'Regex' }).click();
+    const regex = allow.getByRole('textbox');
+    await regex.fill('^https://x\\.com/');
+    await social.check();
+    await deny.getByRole('searchbox').fill('whatsapp');
+    await messages.check();
+    await waitForSavedSettings(page);
+    await page.reload();
+    await expect(social).toBeChecked();
+    await expect(messages).toBeChecked();
+    await expect(page.getByLabel('Enable automatic archiving')).not.toBeChecked();
+    await page.getByLabel('Test URL', { exact: true }).fill('https://x.com/messages/1234');
+    await page.getByRole('button', { name: 'Submit Test' }).click();
+    await expect(page.getByText('URL is excluded from auto-archiving')).toBeVisible();
+    await allow.getByRole('button', { name: 'Remove Social media posts' }).click();
+    await expect(social).not.toBeChecked();
+    await allow.getByRole('tab', { name: 'Regex' }).click();
+    await expect(regex).toHaveValue('^https://x\\.com/');
+    await expect(messages).toBeChecked();
+  } finally { await harness.close(); }
+});
+
+test('four starting sites and private exclusions persist independently of custom rules', async () => {
+  const harness = await launchExtension(['tabs'], ['<all_urls>']);
+  try {
+    const page = await harness.context.newPage();
+    await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
+    const allow = page.getByRole('group', { name: 'Allowlist' });
+    const deny = page.getByRole('group', { name: 'Denylist' });
+    const enabled = page.getByLabel('Enable automatic archiving', { exact: true });
+    await expect(enabled).not.toBeChecked();
+    await expect(allow.getByRole('checkbox', { checked: true })).toHaveCount(4);
+    for (const name of ['Wikipedia', 'GitHub', 'Hacker News', 'Internet Archive']) {
+      await expect(allow.getByRole('checkbox', { name, exact: true })).toBeChecked();
+    }
+    await expect(allow.getByRole('checkbox')).toHaveCount(31);
+    await expect(deny.getByRole('checkbox')).toHaveCount(31);
+    for (const name of ['Login & logout', 'Gmail', 'Banking & payments', 'Health portals', 'Direct messages', 'Office documents']) {
+      await expect(deny.getByRole('checkbox', { name, exact: true })).toBeChecked();
+    }
+    await enabled.click();
+    await expect(enabled).toBeChecked();
+    await waitForSavedSettings(page);
+    await page.reload();
+    await expect(allow.getByRole('checkbox', { checked: true })).toHaveCount(4);
+    await allow.getByRole('checkbox', { name: 'GitHub', exact: true }).uncheck();
+    await deny.getByRole('checkbox', { name: 'Gmail', exact: true }).uncheck();
+    await waitForSavedSettings(page);
+    await page.reload();
+    await expect(allow.getByRole('checkbox', { checked: true })).toHaveCount(3);
+    await expect(allow.getByRole('checkbox', { name: 'GitHub', exact: true })).not.toBeChecked();
+    await expect(deny.getByRole('checkbox', { name: 'Gmail', exact: true })).not.toBeChecked();
+    await expect(deny.getByRole('checkbox', { name: 'Email & inboxes', exact: true })).toBeChecked();
+    await expect(enabled).toBeChecked();
+  } finally { await harness.close(); }
+});
+
+test('an older explicit match expression never gains extra allowed sites', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    const url = `chrome-extension://${harness.id}/options.html#Configuration`;
+    await page.goto(url);
+    await expect(page.getByLabel('Enable automatic archiving')).toBeVisible();
+    await seedExtensionStorage(page, { match_urls: '^https://arxiv\\.org/', exclude_urls: '/account/', enable_auto_archive: true });
+    await page.reload();
+    const allow = page.getByRole('group', { name: 'Allowlist' });
+    await expect(allow.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    await allow.getByRole('tab', { name: 'Regex' }).click();
+    await expect(allow.getByRole('textbox')).toHaveValue('^https://arxiv\\.org/');
+    await expect(page.getByRole('group', { name: 'Denylist' }).getByRole('checkbox', { name: 'Gmail' })).toBeChecked();
+    await expect(page.getByRole('button', { name: 'Remove /account/' })).toBeVisible();
   } finally { await harness.close(); }
 });

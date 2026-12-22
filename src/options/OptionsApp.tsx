@@ -1458,14 +1458,14 @@ function OptionsMain() {
 
     let shouldArchive = false;
     try {
-      shouldArchive = urlRulesMatch(config.match_urls, url);
+      shouldArchive = urlRulesMatch(config.match_urls, url, config.match_url_presets);
     } catch (error) {
       setTestStatus({ kind: 'error', text: t("Error with match pattern: $1", (error as Error).message) });
       return;
     }
 
     try {
-      if (urlRulesMatch(config.exclude_urls, url)) {
+      if (urlRulesMatch(config.exclude_urls, url, config.exclude_url_presets)) {
         setTestStatus({ kind: 'warning', text: t("URL is excluded from auto-archiving") });
         return;
       }
@@ -2537,10 +2537,12 @@ function OptionsMain() {
           <section className="panel config-card" aria-labelledby="automatic-heading">
             <div className="config-card-heading"><span className="config-section-icon"><Zap size={20} aria-hidden="true" /></span><div><h2 id="automatic-heading">{t('Automatic Archiving')}</h2><p>{t('Capture visited pages that match your rules.')}</p></div><label className="config-auto-toggle"><input className="config-switch" type="checkbox" aria-label={t('Enable automatic archiving')} checked={config.enable_auto_archive} onChange={event => updateAutoArchive(event.currentTarget.checked)} /><span>{config.enable_auto_archive ? t('On') : t('Off')}</span></label></div>
             {(['match_urls', 'exclude_urls'] as const).map(name => (
-              <UrlRules key={name} name={name} value={config[name]} onChange={value => {
-                setTestStatus({ kind: 'idle', text: '' });
-                void saveConfig({ [name]: value });
-              }} />
+              <UrlRules key={name} name={name} value={config[name]}
+                selected={name === 'match_urls' ? config.match_url_presets : config.exclude_url_presets}
+                onChange={patch => {
+                  setTestStatus({ kind: 'idle', text: '' });
+                  void saveConfig(patch);
+                }} />
             ))}
           <Field label={t("Test URL")}>
             <input

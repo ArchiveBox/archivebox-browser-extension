@@ -1,3 +1,4 @@
+import { defaultExclusions, defaultInclusions, urlPresets } from './urlPresets';
 import { t, uiLanguages } from './i18n';
 import { supportsMhtmlCapture } from './browserCapabilities';
 import { appConnection } from './appConnection';
@@ -13,6 +14,8 @@ const defaultConfig: ConfigState = {
   ui_language: 'auto',
   match_urls: '',
   exclude_urls: '',
+  match_url_presets: [],
+  exclude_url_presets: defaultExclusions,
   local_retention_ms: 2592000000,
   capture_retention_ms: {},
   enable_auto_archive: false,
@@ -52,6 +55,9 @@ export async function getConfig(): Promise<ConfigState> {
   const local = await browser.storage.local.get(Object.keys(defaultConfig));
   const config: ConfigState = {
     ...defaultConfig,
+    // Never broaden an existing allowlist, including an explicitly cleared
+    // one. New installs can preview the four sites before opting in.
+    match_url_presets: 'match_urls' in local || local.enable_auto_archive ? [] : defaultInclusions,
     ...Object.fromEntries(Object.keys(defaultConfig).filter((key) => key in local).map((key) => [key, local[key]])),
     ...registry,
   };
@@ -59,6 +65,7 @@ export async function getConfig(): Promise<ConfigState> {
     || !retentionDurations.includes(config.local_retention_ms)
     || !config.capture_retention_ms || typeof config.capture_retention_ms !== 'object' || Array.isArray(config.capture_retention_ms)
     || Object.entries(config.capture_retention_ms).some(([kind, value]) => !(kind in capturePlugins) || !retentionDurations.includes(value))
+    || [config.match_url_presets, config.exclude_url_presets].some(list => !Array.isArray(list) || list.some(key => typeof key !== 'string' || !Object.hasOwn(urlPresets, key)))
     || [config.match_urls, config.exclude_urls, config.singlefile_extension_id, config.tab_manager_plus_extension_id].some((value) => typeof value !== 'string')
     || [config.enable_auto_archive, config.save_snapshots_locally, ...localOutputSettings.map(key => config[key])].some((value) => typeof value !== 'boolean')) {
     throw new Error(t('Saved extension settings are invalid.'));
@@ -76,6 +83,14 @@ export async function setConfig(config: ConfigPatch): Promise<void> {
   // The background owns this transaction so closing/reloading options cannot
   // cancel a read-modify-write, and concurrent tabs cannot lose other types.
   await navigator.locks.request('archivebox-config', async () => {
+    // Pin the starting selection on the first edit so adding a custom
+    // rule or enabling archiving doesn't make the initial sites disappear.
+    if (preferences.match_url_presets === undefined && (preferences.match_urls !== undefined || preferences.enable_auto_archive !== undefined)) {
+      const stored = await browser.storage.local.get(['match_url_presets', 'match_urls', 'enable_auto_archive']);
+      if (!('match_url_presets' in stored)) {
+        preferences.match_url_presets = 'match_urls' in stored || stored.enable_auto_archive ? [] : defaultInclusions;
+      }
+    }
     if (preferences.save_snapshots_locally === false) {
       for (const key of localOutputSettings) preferences[key] = false;
     } else if (localOutputSettings.some(key => preferences[key] === true)) {

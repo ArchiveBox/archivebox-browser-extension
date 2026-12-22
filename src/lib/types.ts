@@ -1,3 +1,4 @@
+import type { UrlPreset } from './urlPresets';
 import type { UiLanguage } from './i18n';
 
 export type ArchiveDepth = 0 | 1 | 2 | 3 | 4;
@@ -203,6 +204,8 @@ export type ConfigState = ServerRegistry & {
   ui_language: UiLanguage;
   match_urls: string;
   exclude_urls: string;
+  match_url_presets: UrlPreset[];
+  exclude_url_presets: UrlPreset[];
   local_retention_ms: RetentionDuration;
   // Missing entries inherit the snapshot TTL. Explicit values cannot exceed it.
   capture_retention_ms: Partial<Record<CaptureKind, RetentionDuration>>;

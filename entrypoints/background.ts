@@ -809,11 +809,11 @@ async function shouldAutoArchive(url: string): Promise<boolean> {
     if (!isArchiveablePageUrl(url)) return false;
     const config = await getConfig();
     const { enable_auto_archive, match_urls, exclude_urls } = config;
-    if (!enable_auto_archive || !match_urls.trim()) return false;
+    if (!enable_auto_archive || (!match_urls.trim() && !config.match_url_presets.length)) return false;
     if (config.servers.some((server) => server.server && archiveBoxServerUrlMatches(server.server, url))) return false;
 
-    if (!urlRulesMatch(match_urls, url)) return false;
-    if (urlRulesMatch(exclude_urls, url)) return false;
+    if (!urlRulesMatch(match_urls, url, config.match_url_presets)) return false;
+    if (urlRulesMatch(exclude_urls, url, config.exclude_url_presets)) return false;
 
     return true;
   } catch (error) {

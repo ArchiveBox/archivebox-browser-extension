@@ -1,12 +1,38 @@
 import { useState } from 'react';
 import { List, Plus, Regex, ShieldCheck, CircleCheck, X } from 'lucide-react';
+import { urlPresets, defaultExclusions, defaultInclusions, type UrlPreset } from '@/src/lib/urlPresets';
+import type { ConfigPatch } from '@/src/lib/types';
 import { t } from '@/src/lib/i18n';
 import { compileUrlRules, composeUrlRule, describeUrlRule, siteUrlPattern, urlRuleLines, type RuleMode } from '@/src/lib/siteRules';
 
-export function UrlRules({ name, value, onChange }: {
+const keys = Object.keys(urlPresets) as UrlPreset[];
+// Lead with categories people can add. Enabled sites are also visible as chips.
+const inclusionOrder = [...keys.filter(key => !defaultExclusions.includes(key) && !defaultInclusions.includes(key)), ...defaultInclusions, ...defaultExclusions];
+const exclusionOrder = [...defaultExclusions, ...keys.filter(key => !defaultExclusions.includes(key))];
+const hosts = new Map(keys.map(key => [key, [...new Set(urlPresets[key].rules.flatMap(rule => [...rule.hosts]))]]));
+
+// Older versions saved these switches as literal regex lines. Recognize them
+// without rewriting anyone's expressions on load or duplicating their chips.
+const legacy: Partial<Record<UrlPreset, string>> = {
+  wikipedia: siteUrlPattern('wikipedia.org', 'subdomains'),
+  archive: siteUrlPattern('archive.org'),
+  github: siteUrlPattern('github.com'),
+  gmail: siteUrlPattern('mail.google.com'),
+  login: String.raw`[/?#&=](?:log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out)(?:[/?#&=.]|$)`,
+  passwords: 'password|sign[-_]?up|register',
+};
+
+function presetTitle(key: UrlPreset) {
+  const title = urlPresets[key].title;
+  return title === 'Wikipedia' || title === 'GitHub' || title === 'Hacker News' || title === 'Internet Archive'
+    || title === 'Gmail' || title === 'NSFW' ? title : t(title);
+}
+
+export function UrlRules({ name, value, selected, onChange }: {
   name: 'match_urls' | 'exclude_urls';
   value: string;
-  onChange: (value: string) => void;
+  selected: UrlPreset[];
+  onChange: (patch: ConfigPatch) => void;
 }) {
   const allow = name === 'match_urls';
   const title = allow ? t('Allowlist') : t('Denylist');
@@ -15,20 +41,30 @@ export function UrlRules({ name, value, onChange }: {
     domain: t('Exact domain'), subdomains: t('Domain + subdomains'),
     path: t('Exact path'), descendants: t('Path + descendants'),
   };
-  const presets = allow ? [
-    { label: 'Wikipedia', pattern: siteUrlPattern('wikipedia.org', 'subdomains') },
-    { label: 'Internet Archive', pattern: siteUrlPattern('archive.org') },
-    { label: 'GitHub', pattern: siteUrlPattern('github.com') },
-  ] : [
-    { label: t('Login & logout'), pattern: String.raw`[/?#&=](?:log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out)(?:[/?#&=.]|$)` },
-    { label: t('Passwords & signups'), pattern: 'password|sign[-_]?up|register' },
-    { label: 'Gmail', pattern: siteUrlPattern('mail.google.com') },
-  ];
+  const [search, setSearch] = useState('');
+  const query = search.trim().toLowerCase();
+  const visible = (allow ? inclusionOrder : exclusionOrder).filter(key =>
+    presetTitle(key).toLowerCase().includes(query) || hosts.get(key)!.some(host => host.includes(query)));
   const [tab, setTab] = useState<'normal' | 'regex'>('normal');
   const [entries, setEntries] = useState('');
   const [mode, setMode] = useState<RuleMode>('domain');
   const [invalidEntry, setInvalidEntry] = useState('');
   const lines = urlRuleLines(value);
+  const active = (allow ? keys : exclusionOrder).filter(key => selected.includes(key) || (legacy[key] && lines.includes(legacy[key])));
+  const custom = lines.filter(line => !active.some(key => legacy[key] === line));
+  function edit(raw: string) {
+    onChange({ [name]: raw });
+  }
+  function toggle(key: UrlPreset, checked: boolean) {
+    const list = checked ? [...selected, key] : selected.filter(item => item !== key);
+    onChange({
+      [allow ? 'match_url_presets' : 'exclude_url_presets']: list,
+      ...(!checked && legacy[key] && lines.includes(legacy[key]) && {
+        [name]: lines.filter(line => line !== legacy[key]).join('\n'),
+      }),
+    });
+  }
+
   let error = '';
   try {
     compileUrlRules(value);
@@ -44,7 +80,7 @@ export function UrlRules({ name, value, onChange }: {
       if (!pattern) return setInvalidEntry(line);
       rules.add(pattern);
     }
-    onChange([...rules].join('\n'));
+    edit([...rules].join('\n'));
     setEntries('');
   }
 
@@ -52,7 +88,7 @@ export function UrlRules({ name, value, onChange }: {
     <div className="rule-editor">
       <div className="rule-heading">
         <div>
-          <h3 id={name + '-title'}><Icon size={17} aria-hidden="true" />{title}<span aria-hidden="true">{lines.length}</span></h3>
+          <h3 id={name + '-title'}><Icon size={17} aria-hidden="true" />{title}<span aria-hidden="true">{custom.length + active.length}</span></h3>
           <p>{allow ? t('Save pages from these sites.') : t('Always skip these pages, even on allowed sites.')}</p>
         </div>
         <div role="tablist" aria-label={title}>
@@ -70,19 +106,21 @@ export function UrlRules({ name, value, onChange }: {
           </button>)}
         </div>
       </div>
+      {(active.length > 0 || (tab === 'normal' && custom.length > 0)) && <div className="rule-chips">
+        {active.map(key => <button type="button" key={key} aria-label={t('Remove $1', presetTitle(key))}
+          onClick={() => toggle(key, false)}>{presetTitle(key)}<X size={13} /></button>)}
+        {tab === 'normal' && custom.map((line, index) => {
+          const rule = describeUrlRule(line);
+          const label = line === '.*' ? t('All sites') : rule?.entry ?? line;
+          return <button key={index} type="button" title={line} aria-label={t('Remove $1', label)}
+            onClick={() => edit(lines.filter(item => item !== line).join('\n'))}>
+            <bdi dir="ltr">{label}</bdi>{rule && rule.mode !== 'domain' && <small>{modes[rule.mode]}</small>}<X size={13} />
+          </button>;
+        })}
+      </div>}
       <div role="tabpanel" hidden={tab !== 'normal'} id={name + '-normal'} aria-labelledby={name + '-normal-tab'}>
-        {lines.length > 0 && <div className="rule-chips">
-          {lines.map((line, index) => {
-            const rule = describeUrlRule(line);
-            const label = line === '.*' ? t('All sites') : presets.find(preset => preset.pattern === line)?.label ?? rule?.entry ?? line;
-            return <button key={index} type="button" title={line} aria-label={t('Remove $1', label)}
-              onClick={() => onChange(lines.filter((_, i) => i !== index).join('\n'))}>
-              <bdi dir="ltr">{label}</bdi>{rule && rule.mode !== 'domain' && <small>{modes[rule.mode]}</small>}<X size={13} />
-            </button>;
-          })}
-        </div>}
         <textarea rows={2} dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={entries}
-          aria-label={t('Domains or URLs for $1', title)} placeholder={lines.length ? t('Domains or URLs for $1', title) : allow ? 'news.ycombinator.com\narchivebox.io' : 'mail.google.com\naccounts.google.com'}
+          aria-label={t('Domains or URLs for $1', title)} placeholder={allow ? 'archivebox.io\nbbc.co.uk' : 'drive.google.com\nmyworkday.com'}
           onChange={event => { setEntries(event.currentTarget.value); setInvalidEntry(''); }} />
         <div className="config-rule-toolbar">
           <span>{t('One site per line')}</span>
@@ -100,18 +138,30 @@ export function UrlRules({ name, value, onChange }: {
       <div role="tabpanel" hidden={tab !== 'regex'} id={name + '-regex'} aria-labelledby={name + '-regex-tab'}>
         <textarea rows={4} dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={value} aria-invalid={!!error}
           aria-label={allow ? t('Match URL regex') : t('Exclude URL regex')}
-          placeholder={presets[0]!.pattern} onChange={event => onChange(event.currentTarget.value)} />
+          placeholder={allow ? '^https://arxiv\\.org/abs/' : '/private/'} onChange={event => edit(event.currentTarget.value)} />
         <p>{t('One regex per line')}</p>
       </div>
       {error && <p role="alert">{error}</p>}
     </div>
     <div className="rule-presets">
-      <h4>{t('Presets')}</h4>
-      {presets.map(({ label, pattern }) => <label key={pattern} title={pattern}>
-        {label}
-        <input className="config-switch" type="checkbox" checked={lines.includes(pattern)}
-          onChange={event => onChange((event.currentTarget.checked ? [...lines, pattern] : lines.filter(line => line !== pattern)).join('\n'))} />
-      </label>)}
+      <h4>{t('Presets')} <span>{active.length} / {keys.length}</span></h4>
+      <input type="search" aria-label={t('Search sites or domains')} placeholder={t('Search sites or domains…')}
+        value={search} onChange={event => setSearch(event.currentTarget.value)} />
+      <div className="rule-preset-list" key={query}>
+        {!visible.length && <p>{t('No matching sites')}</p>}
+        {visible.map(key => {
+          const list = hosts.get(key)!;
+          const examples = query ? list.filter(host => host.includes(query)) : list;
+          const preview = key === 'nsfw' && !query ? '' : (examples.length ? examples : list).slice(0, 3).join(', ');
+          return <label key={key}>
+            <span>{presetTitle(key)}
+              {list.length > 0 && <small dir="ltr">{list.length > 1 && <bdi>{t('$1 sites', list.length)}{preview && ' · '}</bdi>}{preview}</small>}
+            </span>
+            <input className="config-switch" type="checkbox" aria-label={presetTitle(key)}
+              checked={active.includes(key)} onChange={event => toggle(key, event.currentTarget.checked)} />
+          </label>;
+        })}
+      </div>
     </div>
   </div>;
 }

@@ -1,3 +1,6 @@
+import type { ConfigPatch } from './types';
+import { matchesUrlPreset, type UrlPreset } from './urlPresets';
+
 export function siteHostname(url: string): string | null {
   try {
     const parsed = new URL(url);
@@ -61,11 +64,11 @@ export function compileUrlRules(value: string) {
   return urlRuleLines(value).map(line => new RegExp(line));
 }
 
-export function urlRulesMatch(value: string, url: string) {
-  return compileUrlRules(value).some(regex => regex.test(url));
+export function urlRulesMatch(value: string, url: string, presets: readonly UrlPreset[] = []) {
+  return compileUrlRules(value).some(regex => regex.test(url)) || matchesUrlPreset(url, presets);
 }
 
-export function siteRulePatch(match: string, exclude: string, enabled: boolean, host: string, allow: boolean) {
+export function siteRulePatch(match: string, exclude: string, enabled: boolean, host: string, allow: boolean): ConfigPatch & { exclude_urls: string } {
   // Validate existing user expressions before composing them, never turn an
   // invalid or inactive broad rule into an accidentally global subscription.
   const allowed = urlRuleLines(match);
@@ -75,6 +78,8 @@ export function siteRulePatch(match: string, exclude: string, enabled: boolean, 
   if (!allow) return { exclude_urls: [...new Set([...denied, site])].join('\n') };
   return {
     enable_auto_archive: true,
+    // A site-only opt-in must not reactivate previously disabled categories.
+    ...(!enabled && { match_url_presets: [] }),
     match_urls: [...new Set([...(enabled ? allowed : []), site])].join('\n'),
     exclude_urls: denied.map(line => '^(?!' + site.slice(1) + ')[\\s\\S]*(?:' + line + ')').join('\n'),
   };
