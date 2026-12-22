@@ -1,0 +1,21 @@
+docs/firefox/submission-state.json
+  s_573d8b2bbfd73a::t_da8af4b7906606 2,22
+scripts/submit-firefox-screenshots.py
+  s_573d8b2bbfd73a::t_12746b23223318 96-98,100,107
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "3f9b4c029bcf623c41baba2d57b1cca65482379d",
+  "prompts": {},
+  "sessions": {
+    "s_573d8b2bbfd73a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29ac6-d296-7f40-b2ab-c2365f9a888e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
