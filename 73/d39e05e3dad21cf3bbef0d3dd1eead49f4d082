@@ -1,0 +1,31 @@
+src/lib/i18nMessages.ts
+  s_71f532d7262f2c::t_ad4849d36b9881 103-110,850-857,1587-1594,2270-2277,2953-2960,3636-3643
+src/lib/models.ts
+  s_71f532d7262f2c::t_b7683d54a97249 327-328,336-340,342,435-437,439-483
+src/options/OptionsApp.tsx
+  s_71f532d7262f2c::t_65d26adc4c21ad 33-34,89-90,132,135-142,867,905-910,1013-1014,1120-1122,1133,1145,1152-1158,1183,1213,1288,1290,1292-1305,2048,2121-2123,2135,2140,2145,2150,2285,2320-2325,2352,2517-2548,2552,2554
+src/options/options.css
+  s_71f532d7262f2c::t_83030f8adb758b 270-279,379,394,400,415,419,1082,1086,1090-1096,1101-1122,1133,1784,1786-1787
+tests/models-search.test.ts
+  s_71f532d7262f2c::t_0e6e70b5c8ca3f 1-2,83-167
+tests/options-responsive.test.ts
+  s_71f532d7262f2c::t_5f498dc32212ed 219-225
+tests/scale.test.ts
+  s_71f532d7262f2c::t_91819a4e8c68d9 140-157
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "73d39e05e3dad21cf3bbef0d3dd1eead49f4d082",
+  "prompts": {},
+  "sessions": {
+    "s_71f532d7262f2c": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c2e-4328-7151-b1c1-38a9e8f8e120",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
