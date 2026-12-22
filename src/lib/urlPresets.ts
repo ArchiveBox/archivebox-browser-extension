@@ -1,11 +1,23 @@
-import { discourse, forums, google, lemmy, mastodon, pixelfed, stackExchange, webmail } from './urlPresetDomains';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
+import { discourse, forums, google, lemmy, mastodon, nsfw, pixelfed, stackExchange, webmail } from './urlPresetDomains';
+
+export function isHostHash(entry: string) {
+  return /^[a-f0-9]{64}$/i.test(entry);
+}
+
+export function hashHostname(host: string) {
+  return bytesToHex(sha256(utf8ToBytes(host)));
+}
 
 // Match the browser's normalized hostname separately from the route. A link in
 // a query string must never turn a different site into an allowed page.
 function sites(domains: string | string[], route?: RegExp, subdomains = false) {
-  return { hosts: new Set(typeof domains === 'string' ? domains.trim().split(/\s+/) : domains), route, subdomains };
+  const entries = typeof domains === 'string' ? domains.trim().split(/\s+/) : domains;
+  const hosts = new Set(entries.map(entry => entry.toLowerCase()));
+  return { hosts, hasHashes: entries.some(isHostHash), route, subdomains };
 }
-function domains(names: string, route?: RegExp) {
+function domains(names: string | string[], route?: RegExp) {
   return sites(names, route, true);
 }
 
@@ -16,7 +28,7 @@ const googleService = (name: string) => name + '.google.com';
 // Credentials and checkout steps occur on arbitrary sites. Check URL
 // components, including fragment-based routes, without inspecting page content.
 function anywhere(route: RegExp) {
-  return { hosts: new Set<string>(), route, subdomains: false };
+  return sites([], route);
 }
 
 const reddit = 'reddit.com redd.it';
@@ -326,20 +338,7 @@ export const urlPresets = {
   },
   nsfw: {
     title: 'NSFW',
-    rules: [domains(`adult porn sex xxx onlyfans.com fansly.com manyvids.com fanvue.com justfor.fans
-      pornhub.com pornhub.org pornhubpremium.com pornhub.net xvideos.com xvideos.red xnxx.com
-      xhamster.com xhamster2.com xhamster.desi xhamsterlive.com redtube.com youporn.com tube8.com
-      spankbang.com beeg.com eporner.com tnaflix.com porntrex.com pornone.com porn.com porndig.com
-      pornpics.com porn300.com pornhat.com pornmd.com porntube.com pornzog.com drtuber.com
-      chaturbate.com stripchat.com myfreecams.com bongacams.com livejasmin.com camsoda.com cam4.com
-      streamate.com flirt4free.com imlive.com adultfriendfinder.com fetlife.com literotica.com
-      brazzers.com realitykings.com naughtyamerica.com bangbros.com digitalplayground.com playboy.com
-      penthouse.com iwantclips.com clips4sale.com redgifs.com imagefap.com erome.com motherless.com
-      thisvid.com xvideos.es hclips.com hqporner.com xfreehd.com spankwire.com thumbzilla.com
-      sex.com sexstories.com ashemaletube.com gaytube.com boyfriendtv.com gayboystube.com
-      e621.net e-hentai.org exhentai.org hanime.tv gelbooru.com rule34video.com rule34.paheal.net
-      hentai-foundry.com nhentai.net hentaihaven.org missav.ws missav.ai jable.tv jav.guru
-      freeones.com iafd.com adulttime.com fapello.com faphouse.com f95zone.to noodlemagazine.com`)],
+    rules: [domains(nsfw)],
   },
   news: {
     title: 'News & magazines',
@@ -420,8 +419,8 @@ export type UrlPreset = keyof typeof urlPresets;
 // array means the user turned every category off and must remain empty.
 export const defaultInclusions: UrlPreset[] = ['wikipedia', 'github', 'hackerNews', 'archive'];
 export const defaultExclusions: UrlPreset[] = [
-  'login', 'passwords', 'gmail', 'email', 'messages', 'banking', 'checkout', 'accounts', 'health',
-  'personal', 'payroll', 'documents', 'cloud', 'calendar', 'ai', 'nsfw',
+  'login', 'passwords', 'gmail', 'email', 'messages', 'banking', 'checkout', 'nsfw', 'accounts', 'health',
+  'personal', 'payroll', 'documents', 'cloud', 'calendar', 'ai',
 ];
 
 export function matchesUrlPreset(url: string, selected: readonly UrlPreset[]) {
@@ -436,7 +435,16 @@ export function matchesUrlPreset(url: string, selected: readonly UrlPreset[]) {
   // a handful of Set lookups, independent of the number of sites listed.
   const suffixes = [host];
   for (let i = host.indexOf('.'); i !== -1; i = host.indexOf('.', i + 1)) suffixes.push(host.slice(i + 1));
-  return selected.some(key => urlPresets[key].rules.some(rule =>
-    (!rule.hosts.size || (rule.subdomains ? suffixes.some(suffix => rule.hosts.has(suffix)) : rule.hosts.has(host)))
-    && (!rule.route || rule.route.test(route))));
+  // Only hash candidates for selected rules that need them. Reuse digests
+  // across presets for this URL without keeping a history of visited hosts.
+  const hashes: string[] = [];
+  return selected.some(key => urlPresets[key].rules.some(rule => {
+    function matches(suffix: string, index: number) {
+      // A digest in the list is never itself a literal hostname.
+      if (rule.hosts.has(suffix) && !isHostHash(suffix)) return true;
+      return rule.hasHashes && rule.hosts.has(hashes[index] ??= hashHostname(suffix));
+    }
+    const hostMatches = !rule.hosts.size || (rule.subdomains ? suffixes.some(matches) : matches(host, 0));
+    return hostMatches && (!rule.route || rule.route.test(route));
+  }));
 }

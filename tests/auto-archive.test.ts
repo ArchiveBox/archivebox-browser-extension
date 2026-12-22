@@ -224,3 +224,42 @@ test('an older explicit match expression never gains extra allowed sites', async
     await expect(page.getByRole('button', { name: 'Remove /account/' })).toBeVisible();
   } finally { await harness.close(); }
 });
+
+test('NSFW previews require a separate click and stay private during search', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
+    for (const name of ['Sites to skip', 'Sites to save']) {
+      const group = page.getByRole('group', { name });
+      const toggle = group.getByRole('checkbox', { name: 'NSFW' });
+      const show = group.getByRole('button', { name: 'Show domains for NSFW' });
+      await expect(show).toBeVisible();
+      const switches = await group.getByRole('checkbox').evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
+      expect(switches.indexOf('NSFW')).toBeGreaterThan(0);
+      expect(switches.indexOf('NSFW')).toBeLessThan(switches.length - 1);
+      const active = name === 'Sites to skip';
+      await expect(toggle).toBeChecked({ checked: active });
+      await group.getByRole('searchbox').fill('onlyfans');
+      await expect(toggle).toHaveCount(0);
+      await group.getByRole('searchbox').fill('onlyfans.com');
+      const preview = group.locator('.rule-preset-preview');
+      await expect(preview).toHaveCSS('filter', 'blur(4px)');
+      await expect(preview).toHaveAttribute('inert', '');
+      await show.click();
+      await expect(preview).toHaveCSS('filter', 'none');
+      await expect(preview).toHaveText(/^[a-f0-9]{64}$/);
+      await expect(group.locator('.rule-preset-list')).not.toContainText('onlyfans.com');
+      await expect(toggle).toBeChecked({ checked: active });
+      await group.getByRole('button', { name: 'Hide domains for NSFW' }).click();
+      await expect(preview).toHaveCSS('filter', 'blur(4px)');
+      await show.press('Enter');
+      await expect(preview).toHaveCSS('filter', 'none');
+      await group.getByRole('searchbox').fill('NSFW');
+      await expect(preview).toHaveCSS('filter', 'blur(4px)');
+      await toggle.click();
+      await expect(toggle).toBeChecked({ checked: !active });
+      await expect(preview).toHaveCSS('filter', 'blur(4px)');
+    }
+  } finally { await harness.close(); }
+});

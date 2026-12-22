@@ -2160,7 +2160,7 @@ code {
   min-width: 0;
 }
 .rule-editor, .rule-presets { padding: 16px 18px; min-width: 0; }
-.rule-heading, .rule-heading h3, .rule-presets label, .config-rule-toolbar, .rule-chips {
+.rule-heading, .rule-heading h3, .rule-preset, .config-rule-toolbar, .rule-chips {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -2207,10 +2207,18 @@ code {
 .rule-preset-list { flex: 1 1 196px; height: 0; min-height: 196px; overflow-y: auto; scrollbar-width: thin; padding-inline: 2px 6px; }
 .rule-preset-list label > span { min-width: 0; font-weight: 600; }
 .rule-preset-list small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ab-ink-3); font-size: 11px; font-weight: 400; }
-.rule-preset-list label { padding-block: 6px; }
 .rule-presets h4 { margin: 2px 0 7px; color: var(--ab-ink-3); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
-.rule-presets label { min-height: 49px; justify-content: space-between; cursor: pointer; flex-wrap: nowrap; }
-.rule-presets label + label { border-top: 1px solid var(--ab-rule); }
+.rule-preset { min-height: 49px; padding-block: 6px; justify-content: space-between; flex-wrap: nowrap; }
+label.rule-preset { cursor: pointer; }
+.rule-preset + .rule-preset { border-top: 1px solid var(--ab-rule); }
+.rule-preset .rule-preset-reveal {
+  display: block; min-width: 0; padding: 0; border: 0; background: transparent; box-shadow: none;
+  font-size: inherit; text-align: start; color: inherit; flex: 1;
+}
+.rule-preset-reveal small { display: flex; align-items: center; gap: 6px; }
+.rule-preset-reveal svg { flex-shrink: 0; }
+.rule-preset-preview { min-width: 0; font-family: var(--ab-font-mono); white-space: normal; overflow-wrap: anywhere; }
+.rule-preset-preview[inert] { filter: blur(4px); user-select: none; overflow: hidden; white-space: nowrap; }
 @media (max-width: 820px) {
   .config-url-rules { grid-template-columns: minmax(0, 1fr); }
   .rule-presets { border: 0; border-top: 1px solid var(--ab-rule); border-radius: 0 0 9px 9px; }

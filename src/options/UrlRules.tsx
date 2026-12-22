@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { List, Plus, Regex, ShieldCheck, CircleCheck, X } from 'lucide-react';
-import { urlPresets, defaultExclusions, defaultInclusions, type UrlPreset } from '@/src/lib/urlPresets';
+import { Eye, EyeOff, List, Plus, Regex, ShieldCheck, CircleCheck, X } from 'lucide-react';
+import { hashHostname, isHostHash, urlPresets, defaultExclusions, defaultInclusions, type UrlPreset } from '@/src/lib/urlPresets';
 import type { ConfigPatch } from '@/src/lib/types';
 import { t } from '@/src/lib/i18n';
 import { compileUrlRules, composeUrlRule, describeUrlRule, siteUrlPattern, urlRuleLines, type RuleMode } from '@/src/lib/siteRules';
@@ -28,6 +28,23 @@ function presetTitle(key: UrlPreset) {
     || title === 'Gmail' || title === 'NSFW' ? title : t(title);
 }
 
+// Keep the reveal button separate from the switch so inspecting a digest
+// can never change which sites get saved. A new search remounts the list.
+function HashPreview({ title, count, hash }: { title: string; count: number; hash: string }) {
+  const [open, setOpen] = useState(false);
+  const Icon = open ? EyeOff : Eye;
+  return <button type="button" className="rule-preset-reveal" aria-expanded={open}
+    aria-label={(open ? t('Hide domains for $1', title) : t('Show domains for $1', title)) + ' (SHA-256)'}
+    onClick={() => setOpen(!open)} onBlur={() => setOpen(false)}
+    onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
+    {title}
+    <small dir="ltr"><bdi>{t('$1 sites', count)}</bdi>
+      <span className="rule-preset-preview" inert={!open}>{hash}</span>
+      <Icon size={13} aria-hidden="true" />
+    </small>
+  </button>;
+}
+
 export function UrlRules({ name, value, selected, onChange }: {
   name: 'match_urls' | 'exclude_urls';
   value: string;
@@ -43,8 +60,12 @@ export function UrlRules({ name, value, selected, onChange }: {
   };
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
+  // Match a complete domain locally. A partial word like "face" should
+  // search readable site names, never the random hex inside a digest.
+  const queryHash = query && hashHostname(query.replace(/\.$/, ''));
+  const matches = (host: string) => isHostHash(host) ? host === queryHash || host === query : host.includes(query);
   const visible = (allow ? inclusionOrder : exclusionOrder).filter(key =>
-    presetTitle(key).toLowerCase().includes(query) || hosts.get(key)!.some(host => host.includes(query)));
+    presetTitle(key).toLowerCase().includes(query) || hosts.get(key)!.some(matches));
   const [tab, setTab] = useState<'normal' | 'regex'>('normal');
   const [entries, setEntries] = useState('');
   const [mode, setMode] = useState<RuleMode>('domain');
@@ -151,15 +172,17 @@ export function UrlRules({ name, value, selected, onChange }: {
         {!visible.length && <p>{t('No matching sites')}</p>}
         {visible.map(key => {
           const list = hosts.get(key)!;
-          const examples = query ? list.filter(host => host.includes(query)) : list;
-          const preview = key === 'nsfw' && !query ? '' : (examples.length ? examples : list).slice(0, 3).join(', ');
-          return <label key={key}>
-            <span>{presetTitle(key)}
-              {list.length > 0 && <small dir="ltr">{list.length > 1 && <bdi>{t('$1 sites', list.length)}{preview && ' · '}</bdi>}{preview}</small>}
-            </span>
+          const examples = query ? list.filter(matches) : list;
+          const preview = (examples.length ? examples : list).slice(0, 3);
+          const hash = preview.find(isHostHash);
+          const Row = hash ? 'div' : 'label';
+          return <Row className="rule-preset" key={key}>
+            {hash ? <HashPreview title={presetTitle(key)} count={list.length} hash={hash} /> : <span>{presetTitle(key)}
+              {list.length > 0 && <small dir="ltr">{list.length > 1 && <bdi>{t('$1 sites', list.length)} · </bdi>}{preview.join(', ')}</small>}
+            </span>}
             <input className="config-switch" type="checkbox" aria-label={presetTitle(key)}
               checked={active.includes(key)} onChange={event => toggle(key, event.currentTarget.checked)} />
-          </label>;
+          </Row>;
         })}
       </div>
     </div>

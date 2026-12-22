@@ -154,3 +154,16 @@ test('private routes override broad matches, with four initial allowed sites onl
   expect(siteRulePatch('', '', false, 'archivebox.io', true).match_url_presets).toEqual([]);
   expect(() => urlRulesMatch('[', 'https://github.com/', defaultInclusions)).toThrow();
 });
+
+test('the NSFW preset contains only SHA-256 entries and matches normalized host suffixes', () => {
+  const entries = [...urlPresets.nsfw.rules[0].hosts];
+  expect(entries).toHaveLength(98);
+  expect(entries.every(entry => /^[a-f0-9]{64}$/.test(entry))).toBe(true);
+  for (const url of ['https://ONLYFANS.COM.:8080/', 'http://a.b.onlyfans.com/path', 'https://a.b.xxx/']) {
+    expect(urlRulesMatch('', url, ['nsfw'])).toBe(true);
+    expect(urlRulesMatch('', url, defaultExclusions)).toBe(true);
+  }
+  for (const url of ['https://notonlyfans.com/', 'https://onlyfans.com.archive.org/', 'https://archive.org/?url=onlyfans.com', 'https://' + entries[0] + '/']) {
+    expect(urlRulesMatch('', url, ['nsfw'])).toBe(false);
+  }
+});
