@@ -41,7 +41,6 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
-import { Zip, ZipDeflate } from 'fflate';
 import { tagColors } from './tag-colors';
 import { TagChip, TagInputChip, TagList } from '@/src/components/Tags';
 import { SnapshotSyncStatus } from '@/src/components/SnapshotSyncStatus';
@@ -55,6 +54,7 @@ import { CookieSitePicker } from './CookieSitePicker';
 import { cookieSiteDomain, groupCookieSites } from '@/src/lib/cookieSites';
 import {
   archiveboxExportBaseName,
+  createFileDownload,
   downloadBlob,
   snapshotCsvBlob,
   snapshotJsonBlob,
@@ -73,6 +73,7 @@ import {
   getSnapshots,
   listSnapshots,
   onSnapshotsChanged,
+  composeSnapshotScreenshotBlob,
   readSnapshotFiles,
   readSnapshotMhtmlBlob,
   readSnapshotScreenshotBlob,
@@ -104,7 +105,7 @@ import {
   updatePersona,
 } from '@/src/lib/storage';
 import type { ConfigPatch, ConfigState, Persona, RuntimeMessage, RuntimeResponse, Snapshot, StoredCookie } from '@/src/lib/types';
-import { retentionDurations } from '@/src/lib/types';
+import { maxScreenshotPngDimensionPixels, retentionDurations } from '@/src/lib/types';
 
 type Tab = 'urls' | 'config' | 'profiles' | 'import';
 type Status = { kind: 'idle' | 'success' | 'error' | 'warning'; text: string };
@@ -286,6 +287,19 @@ function snapshotScreenshotDownloadName(snapshot: Snapshot, partIndex = 0): stri
   }
   const suffix = partIndex === 0 ? 'screenshot.png' : `screenshot-${partIndex}.png`;
   return `${snapshot.timestamp.slice(0, 10).replaceAll('-', '')}-${safeFileSegment(host)}-${safeFileSegment(snapshot.id)}-${suffix}`;
+}
+
+async function screenshotFiles(snapshot: Snapshot) {
+  const screenshot = snapshot.screenshot || snapshot.viewport_screenshot;
+  if (!screenshot) return [];
+  // A scrolling capture can have many overlapping viewports. Export a single
+  // image when it fits the capture canvas, preserving tiles for larger pages.
+  if (Math.max(screenshot.width, screenshot.height) <= maxScreenshotPngDimensionPixels) {
+    const blob = await composeSnapshotScreenshotBlob(screenshot);
+    return blob ? [{ path: snapshotScreenshotDownloadName(snapshot), blob }] : [];
+  }
+  const { blobs } = await readSnapshotScreenshotBlobs(screenshot);
+  return blobs.map((blob, i) => ({ path: snapshotScreenshotDownloadName(snapshot, i), blob }));
 }
 
 function snapshotMhtmlDownloadName(snapshot: Snapshot): string {
@@ -687,9 +701,15 @@ function ScreenshotViewer({ snapshot_id }: { snapshot_id: string }) {
     };
   }, [snapshot_id]);
 
-  function exportScreenshot() {
+  async function exportScreenshot() {
     if (!state.blobs?.length || !state.snapshot) return;
-    state.blobs.forEach((blob, index) => downloadBlob(blob, snapshotScreenshotDownloadName(state.snapshot as Snapshot, index)));
+    try {
+      const download = createFileDownload();
+      for (const file of await screenshotFiles(state.snapshot)) await download.add(file.path, file.blob);
+      download.save(snapshotScreenshotDownloadName(state.snapshot).replace(/\.png$/, '.zip'));
+    } catch (error) {
+      setState({ ...state, error: (error as Error).message });
+    }
   }
 
   useEffect(() => {
@@ -1269,129 +1289,60 @@ function OptionsMain() {
     downloadBlob(blob, `${archiveboxExportBaseName()}.${format}`);
   }
 
-  async function exportSelectedLocalArtifacts(
-    artifact: 'screenshot' | 'mhtml' | 'singlefile',
-    readBlob: (snapshot: Snapshot) => Promise<Blob | null>,
-    downloadName: (snapshot: Snapshot) => string,
-  ) {
+  async function exportSelectedFiles(format: 'png' | 'mhtml' | 'singlefile' | 'zip') {
     if (!selectedCount) return;
-
-    let downloaded = 0;
-    let missing = 0;
-    await selectedBatches()(async (batch) => {
-      for (const snapshot of batch) {
-        const blob = await readBlob(snapshot);
-        if (!blob) {
-          missing += 1;
-          continue;
-        }
-        downloadBlob(blob, downloadName(snapshot));
-        downloaded += 1;
-      }
-    });
-
-    if (downloaded === 0) {
-      const artifactLabel = artifact === 'screenshot' ? t("screenshots") : artifact === 'mhtml' ? t("MHTML snapshots") : t("SingleFile HTML snapshots");
-      setSavedUrlStatus({ kind: 'warning', text: t("No selected snapshots have $1", artifactLabel) });
-      return;
-    }
-
-    const artifactLabel = artifact === 'screenshot' ? t("screenshots") : artifact === 'mhtml' ? t("MHTML snapshots") : t("SingleFile HTML snapshots");
-    setSavedUrlStatus({
-      kind: missing > 0 ? 'warning' : 'success',
-      text: missing > 0
-        ? t("Downloaded $1 $2; $3 missing", downloaded, artifactLabel, missing)
-        : t("Downloaded $1 $2", downloaded, artifactLabel),
-    });
-  }
-
-  async function exportSelectedScreenshots() {
-    if (!selectedCount) return;
-
-    let downloaded = 0;
-    let missing = 0;
-    await selectedBatches()(async (batch) => {
-      for (const snapshot of batch) {
-        const { blobs } = await readSnapshotScreenshotBlobs(snapshot.screenshot || snapshot.viewport_screenshot);
-        if (blobs.length === 0) {
-          missing += 1;
-          continue;
-        }
-        blobs.forEach((blob, index) => downloadBlob(blob, snapshotScreenshotDownloadName(snapshot, index)));
-        downloaded += blobs.length;
-      }
-    });
-
-    if (downloaded === 0) {
-      setSavedUrlStatus({ kind: 'warning', text: t("No selected snapshots have $1", t("screenshots")) });
-      return;
-    }
-
-    setSavedUrlStatus({
-      kind: missing > 0 ? 'warning' : 'success',
-      text: missing > 0
-        ? t("Downloaded $1 $2; $3 missing", downloaded, t("screenshots"), missing)
-        : t("Downloaded $1 $2", downloaded, t("screenshots")),
-    });
-  }
-
-  async function exportSelectedMhtml() {
-    await exportSelectedLocalArtifacts(
-      'mhtml',
-      (snapshot) => readSnapshotMhtmlBlob(snapshot.mhtml),
-      snapshotMhtmlDownloadName,
-    );
-  }
-
-  async function exportSelectedSingleFile() {
-    await exportSelectedLocalArtifacts(
-      'singlefile',
-      (snapshot) => readSnapshotSingleFileBlob(snapshot.singlefile),
-      snapshotSingleFileDownloadName,
-    );
-  }
-
-  async function exportSelectedZip() {
-    if (!selectedCount) return;
-    setSavedUrlStatus({ kind: 'idle', text: t("Building ZIP export for $1 snapshots...", selectedCount) });
-
     const baseName = archiveboxExportBaseName();
-    const current = selection;
-    // fflate's streaming Zip compresses one file at a time and emits output
-    // chunks that become Blob parts, so a large selection never sits in
-    // memory uncompressed.
-    const chunks: Uint8Array<ArrayBuffer>[] = [];
-    const failure: { error?: Error } = {};
-    const zip = new Zip((error, chunk) => {
-      if (error) failure.error = error;
-      else chunks.push(chunk as Uint8Array<ArrayBuffer>);
-    });
-    const addFile = async (path: string, blob: Blob) => {
-      const entry = new ZipDeflate(path, { level: 6 });
-      zip.add(entry);
-      entry.push(new Uint8Array(await blob.arrayBuffer()), true);
-    };
-    for (const { format, build } of snapshotExports) {
-      await addFile(`${baseName}.${format}`, await build(selectedBatches(current)));
-    }
-    let includedArtifacts = 0;
-    await selectedBatches(current)(async (batch) => {
-      for (const snapshot of batch) {
-        for (const file of await readSnapshotFiles(snapshot)) {
-          await addFile(file.path, file.blob);
-          includedArtifacts += 1;
+    const batches = selectedBatches();
+    const download = createFileDownload();
+    let downloaded = 0;
+    let missing = 0;
+    try {
+      if (format === 'zip') {
+        setSavedUrlStatus({ kind: 'idle', text: t("Building ZIP export for $1 snapshots...", selectedCount) });
+        for (const { format, build } of snapshotExports) {
+          await download.add(`${baseName}.${format}`, await build(batches));
         }
       }
-    });
-    zip.end();
-    if (failure.error) {
-      setSavedUrlStatus({ kind: 'error', text: failure.error.message });
+      await batches(async batch => {
+        for (const snapshot of batch) {
+          if (format === 'zip' || format === 'png') {
+            const files = format === 'zip' ? await readSnapshotFiles(snapshot) : await screenshotFiles(snapshot);
+            for (const { path, blob } of files) await download.add(path, blob);
+            downloaded += files.length;
+            if (!files.length) missing++;
+          } else {
+            const blob = format === 'mhtml' ? await readSnapshotMhtmlBlob(snapshot.mhtml) : await readSnapshotSingleFileBlob(snapshot.singlefile);
+            if (!blob) {
+              missing++;
+              continue;
+            }
+            // SingleFile may reuse the same page title on different captures.
+            const name = format === 'mhtml' ? snapshotMhtmlDownloadName(snapshot) : snapshotSingleFileDownloadName(snapshot);
+            await download.add(selectedCount > 1 ? `${safeFileSegment(snapshot.id)}/${name.split(/[\\/]/).pop()}` : name, blob);
+            downloaded++;
+          }
+        }
+      });
+      download.save(`${baseName}.zip`);
+    } catch (error) {
+      setSavedUrlStatus({ kind: 'error', text: (error as Error).message });
       return;
     }
-    downloadBlob(new Blob(chunks, { type: 'application/zip' }), `${baseName}.zip`);
+
+    if (format === 'zip') {
+      setSavedUrlStatus({ kind: 'success', text: t("Exported ZIP with $1 local artifacts", downloaded) });
+      return;
+    }
+    const label = format === 'png' ? (downloaded === 1 ? t("Screenshot") : t("screenshots"))
+      : format === 'mhtml' ? (downloaded === 1 ? t("MHTML snapshot") : t("MHTML snapshots"))
+      : downloaded === 1 ? t("SingleFile HTML") : t("SingleFile HTML snapshots");
+    if (!downloaded) {
+      setSavedUrlStatus({ kind: 'warning', text: t("No selected snapshots have $1", label) });
+      return;
+    }
     setSavedUrlStatus({
-      kind: 'success',
-      text: t("Exported ZIP with $1 local artifacts", includedArtifacts),
+      kind: missing ? 'warning' : 'success',
+      text: missing ? t("Downloaded $1 $2; $3 missing", downloaded, label, missing) : t("Downloaded $1 $2", downloaded, label),
     });
   }
 
@@ -2370,16 +2321,16 @@ function OptionsMain() {
                         <item.Icon aria-hidden="true" />{item.format.toUpperCase()}
                       </button>
                     ))}
-                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={exportSelectedScreenshots}>
+                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={() => exportSelectedFiles('png')}>
                       <Camera aria-hidden="true" />PNG ({t("Screenshot")})
                     </button>
-                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={exportSelectedMhtml}>
+                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={() => exportSelectedFiles('mhtml')}>
                       <FileCode2 aria-hidden="true" />{t("MHTML")}
                     </button>
-                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={exportSelectedSingleFile}>
+                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={() => exportSelectedFiles('singlefile')}>
                       <FileCode2 aria-hidden="true" />{t("SingleFile HTML")}
                     </button>
-                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={exportSelectedZip}>
+                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={() => exportSelectedFiles('zip')}>
                       <Archive aria-hidden="true" />{t("ZIP")}
                     </button>
                   </div>

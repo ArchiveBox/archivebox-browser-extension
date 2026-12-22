@@ -11,6 +11,7 @@ import { setUiLanguage, t } from '@/src/lib/i18n';
 import { addSnapshots, appendSnapshotScreenshotParts, cropScreenshot, ensureSnapshot, getSnapshot, latestSnapshotForUrl, updateSnapshot, writeSnapshotMhtmlBytes, writeSnapshotScreenshot, writeSnapshotScreenshotParts, writeSnapshotSingleFileHtml } from '@/src/lib/models';
 import { createSnapshot } from '@/src/lib/snapshots';
 import { getArchiveBoxServerUrl, getConfig, getPersonas, setConfig, updateServer } from '@/src/lib/storage';
+import { maxScreenshotPngDimensionPixels } from '@/src/lib/types';
 import type { RuntimeMessage, RuntimeResponse, Snapshot, SnapshotMhtml, SnapshotScreenshot, SnapshotSingleFile } from '@/src/lib/types';
 import { ensureArtifactSnapshotId, uploadSnapshotCaptureArtifactsToArchiveBox } from '@/src/lib/archiveboxArtifacts';
 import { compactUuid } from '@/src/lib/uuid';
@@ -72,7 +73,6 @@ type ScreenshotPartCanvas = {
   yStart: number;
 };
 
-const maxScreenshotPngDimensionPixels = 10000;
 const minCaptureVisibleTabIntervalMs = 700;
 const maxFullPageScreenshotScrollCaptures = 20;
 const testScreenshotPngDataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';

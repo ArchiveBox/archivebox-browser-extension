@@ -92,6 +92,9 @@ export type Snapshot = {
   singlefile?: SnapshotSingleFile;
 };
 
+// Capture and export must agree on when a screenshot needs tiled PNGs.
+export const maxScreenshotPngDimensionPixels = 10000;
+
 export type SnapshotScreenshot = {
   storage: 'opfs';
   path: string;

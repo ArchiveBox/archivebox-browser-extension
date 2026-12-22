@@ -242,6 +242,22 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
     await rows.last().scrollIntoViewIfNeeded();
     await expect(rows.last()).toBeInViewport({ ratio: 1 });
     await expect(rows.last().getByTitle('Add tag', { exact: true })).toBeInViewport({ ratio: 1 });
+
+    // One download must carry the whole selection, including offscreen rows.
+    const cdp = await context.browser()!.newBrowserCDPSession();
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: harness.profile });
+    await page.getByRole('button', { name: 'Filters' }).click();
+    await page.getByRole('checkbox', { name: 'Select all visible URLs' }).check();
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'PNG (Screenshot)' }).click();
+    const files = async () => (await readdir(harness.profile)).filter(name => /\.(zip|png)$/.test(name));
+    await expect.poll(files).toEqual([expect.stringMatching(/__archivebox_export\.zip$/)]);
+    const images = unzipSync(await readFile(path.join(harness.profile, (await files())[0]!)));
+    expect(Object.keys(images)).toHaveLength(100);
+    for (const [name, bytes] of Object.entries(images)) {
+      expect(name).toMatch(/-screenshot\.png$/);
+      expect(Buffer.from(bytes).equals(screenshot)).toBe(true);
+    }
   } finally {
     await harness.close();
   }

@@ -5,7 +5,7 @@ import { expect, type Browser, type BrowserContext, type Page } from '@playwrigh
 import { chromium } from '@playwright/test';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { createServer, type Server } from 'node:http';
 import net from 'node:net';
 import path from 'node:path';
@@ -1578,7 +1578,7 @@ test('auto-archive captures MHTML + screenshots on page load without console err
   }
 });
 
-test('action popup saves MHTML + screenshots without console errors or closing the active tab', async () => {
+test('action popup saves MHTML + screenshots without console errors or closing the active tab', async ({}, testInfo) => {
   test.setTimeout(60_000);
   const server = await startFixtureServer();
   const harness = await launchHarness();
@@ -1634,6 +1634,18 @@ test('action popup saves MHTML + screenshots without console errors or closing t
       return image.naturalHeight;
     })));
     expect(heights.slice(0, -1)).toEqual(parts.map(part => part.height));
+
+    // The extra initial viewport belongs in the viewer, not in the height
+    // of the exported PNG. Chrome can drop downloads issued per tile.
+    const downloadPath = testInfo.outputPath('downloads');
+    await mkdir(downloadPath, { recursive: true });
+    const session = await harness.browser.newBrowserCDPSession();
+    await session.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath });
+    await viewer.getByRole('button', { name: 'Export PNG' }).click();
+    await expect.poll(() => readdir(downloadPath)).toEqual([expect.stringMatching(/-screenshot\.png$/)]);
+    const png = await readFile(path.join(downloadPath, (await readdir(downloadPath))[0]!));
+    expect(png.toString('ascii', 1, 4)).toBe('PNG');
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([screenshot.width, screenshot.height]);
     await viewer.close();
 
     // The page the user was viewing must still be open.

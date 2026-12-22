@@ -1,3 +1,4 @@
+import { Zip, ZipDeflate } from 'fflate';
 import type { Snapshot } from './types';
 
 // Walks a selection in bounded batches (see forEachSnapshot in models.ts), so
@@ -15,6 +16,40 @@ export function downloadBlob(blob: Blob, filename: string): void {
   link.remove();
   // Revoking synchronously can cancel the download before it starts.
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// Chromium can silently drop a burst of downloads from one click. Keep the
+// first file intact for direct download, then stream a ZIP if a second arrives.
+export function createFileDownload() {
+  let first: { path: string; blob: Blob } | undefined;
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
+  const zip = new Zip((error, chunk) => {
+    if (error) throw error;
+    chunks.push(chunk as Uint8Array<ArrayBuffer>);
+  });
+  const compress = async (path: string, blob: Blob) => {
+    const entry = new ZipDeflate(path, { level: 6 });
+    zip.add(entry);
+    entry.push(new Uint8Array(await blob.arrayBuffer()), true);
+  };
+  return {
+    async add(path: string, blob: Blob) {
+      if (first) {
+        await compress(first.path, first.blob);
+        first = undefined;
+      } else if (!chunks.length) {
+        first = { path, blob };
+        return;
+      }
+      await compress(path, blob);
+    },
+    save(zipName: string) {
+      if (first) return downloadBlob(first.blob, first.path);
+      if (!chunks.length) return;
+      zip.end();
+      downloadBlob(new Blob(chunks, { type: 'application/zip' }), zipName);
+    },
+  };
 }
 
 function csvEscape(value: string): string {
