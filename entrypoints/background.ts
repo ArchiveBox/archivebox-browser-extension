@@ -1,5 +1,6 @@
+import { confirmFromBackground } from '@/src/lib/manualArchive';
 import { siteCookieSource, urlRulesMatch } from '@/src/lib/siteRules';
-import { copySiteCookiesToPersona, handleActionMenu, rebuildActionMenus } from '@/src/lib/actionMenu';
+import { copySiteCookiesToPersona, handleActionMenu, rebuildActionMenus, saveCurrentTab } from '@/src/lib/actionMenu';
 import { defaultServers, requireServer } from '@/src/lib/server_registry';
 import { configureLocalRetention, withSnapshotArtifacts } from '@/src/lib/retention';
 import { configureCookieSync } from '@/src/lib/cookieSync';
@@ -864,13 +865,13 @@ async function autoArchive(
   await syncSnapshotToServer(snapshot, tab.id);
 }
 
-async function saveTab(tab?: Browser.tabs.Tab, tags: string[] = []): Promise<boolean> {
-  if (!tab?.id || tab.incognito) return false;
-  if (!tab.url) {
-    if (!(await browser.permissions.request({ permissions: ['tabs'] }).catch(() => false))) return false;
-    tab = await browser.tabs.get(tab.id).catch(() => undefined);
-    if (!tab?.id || tab.incognito) return false;
-  }
+async function saveTab(tab: Browser.tabs.Tab, tags: string[] = []): Promise<boolean> {
+  if (!tab.id || !tab.url || tab.incognito) return false;
+  // Consent belongs to the reviewed page. A different tab or a navigation
+  // during the dialog or a multi-tab save needs a separate decision.
+  const current = await browser.tabs.get(tab.id).catch(() => undefined);
+  if (!current || current.url !== tab.url || current.incognito || current.windowId !== tab.windowId
+    || (current.pendingUrl && current.pendingUrl !== tab.url)) return false;
   const page = archiveableTabPage(tab);
   if (!page || await isConfiguredArchiveBoxUrl(page.url)) return false;
   try {
@@ -947,7 +948,7 @@ export default defineBackground(() => {
 
   browser.commands.onCommand.addListener(async (command, tab) => {
     if (command !== 'save-to-archivebox-action') return;
-    await saveTab(tab ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0]);
+    await saveCurrentTab(tab ?? (await browser.tabs.query({ active: true, currentWindow: true }))[0], saveTab);
   });
 
   browser.runtime.onMessage.addListener((
@@ -979,6 +980,11 @@ export default defineBackground(() => {
 
       case 'archivebox_add':
         return getConfig().then(async (config) => {
+          // The popup already checked before creating the local snapshot.
+          // Other callers must confirm before any lookup, removal or POST.
+          if (_sender.url !== browser.runtime.getURL('/popup.html') && !(await confirmFromBackground(config, message.body.urls))) {
+            throw new Error(t('URL is excluded from auto-archiving'));
+          }
           const configuredServer = requireServer(config, message.server_id);
           let server = configuredServer;
           if (message.body.persona !== undefined) {

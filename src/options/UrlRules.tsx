@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { List, Plus, Regex, ShieldCheck, CircleCheck, X } from 'lucide-react';
-import { hashHostname, isHostHash, urlPresets, defaultExclusions, defaultInclusions, type UrlPreset } from '@/src/lib/urlPresets';
+import { presetTitle, hashHostname, isHostHash, urlPresets, defaultExclusions, defaultInclusions, type UrlPreset } from '@/src/lib/urlPresets';
 import type { ConfigPatch } from '@/src/lib/types';
 import { t } from '@/src/lib/i18n';
 import { compileUrlRules, composeUrlRule, describeUrlRule, siteUrlPattern, urlRuleLines, type RuleMode } from '@/src/lib/siteRules';
@@ -21,12 +21,6 @@ const legacy: Partial<Record<UrlPreset, string>> = {
   login: String.raw`[/?#&=](?:log[-_]?in|log[-_]?out|sign[-_]?in|sign[-_]?out)(?:[/?#&=.]|$)`,
   passwords: 'password|sign[-_]?up|register',
 };
-
-function presetTitle(key: UrlPreset) {
-  const title = urlPresets[key].title;
-  return title === 'Wikipedia' || title === 'GitHub' || title === 'Hacker News' || title === 'Internet Archive'
-    || title === 'Gmail' || title === 'NSFW' ? title : t(title);
-}
 
 // These rules apply on every site. Show familiar paths in place of hostnames
 // and read the full expressions directly from the matcher when expanded.
@@ -101,7 +95,7 @@ export function UrlRules({ name, value, selected, onChange }: {
       <div className="rule-heading">
         <div>
           <h3 id={name + '-title'}><Icon size={17} aria-hidden="true" />{title}<span aria-hidden="true">{custom.length + active.length}</span></h3>
-          <p>{allow ? t('ArchiveBox will automatically save URLs you visit on these sites as you browse.') : t('ArchiveBox will skip these URLs, even on sites you’ve chosen to save.')}</p>
+          <p>{allow ? t('ArchiveBox will automatically save URLs you visit on these sites as you browse.') : t("ArchiveBox will not archive these URLs automatically, even on sites you've added to the \"Sites to Save\" list above. (You can still archive them manually however.)")}</p>
         </div>
         <div role="tablist" aria-label={title}>
           {(['normal', 'regex'] as const).map(key => <button type="button" key={key} role="tab"

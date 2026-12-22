@@ -1,3 +1,4 @@
+import { confirmManualArchive, manualArchiveReview } from '@/src/lib/manualArchive';
 import { SetupGuide } from './SetupGuide';
 import { UrlRules } from './UrlRules';
 import { localServer } from '@/src/lib/localServer';
@@ -1954,6 +1955,7 @@ function OptionsMain() {
       setImportStatus({ kind: 'warning', text: t('ArchiveBox server URLs are ignored.') });
       return;
     }
+    if (!confirmManualArchive(config, scoped.map(item => item.url))) return;
     historySubmitLock.current = true;
     setImportLoading(true);
     setImportStatus({ kind: 'idle', text: t('Queuing $1 selected URLs in one crawl…', scoped.length) });
@@ -2016,6 +2018,7 @@ function OptionsMain() {
       setImportStatus({ kind: 'warning', text: t("No items selected") });
       return;
     }
+    if (!confirmManualArchive(config, selected.map(item => item.url))) return;
     const selectedIds = new Set(selected.map((item) => item.id));
     const imported = selected.map(({ selected: _selected, isNew: _isNew, ...snapshot }) => ({
       ...snapshot,
@@ -2054,10 +2057,25 @@ function OptionsMain() {
       setSavedUrlStatus({ kind: 'error', text: (error as Error).message });
       return;
     }
-    setSavedUrlStatus({ kind: 'idle', text: t("Syncing $1 snapshots...", selectedCount) });
+    // Review the entire selection before the first upload. Keep only IDs
+    // between batches so later additions to a live search cannot slip in.
+    const review = manualArchiveReview(await getConfig());
+    const ids = new Set<string>();
+    await selectedBatches()(async batch => {
+      for (const snapshot of batch) {
+        review.check(snapshot.url);
+        ids.add(snapshot.id);
+      }
+    });
+    const question = review.prompt();
+    if (question && !window.confirm(question)) {
+      setSavedUrlStatus({ kind: 'idle', text: '' });
+      return;
+    }
+    setSavedUrlStatus({ kind: 'idle', text: t("Syncing $1 snapshots...", ids.size) });
     let failed = 0;
     let synced = 0;
-    await selectedBatches()(async (batch) => {
+    await selectedBatches({ all: false, ids })(async (batch) => {
       for (const snapshot of batch) {
         synced += 1;
         setSyncStatuses((current) => ({

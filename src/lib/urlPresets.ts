@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import { discourse, forums, google, lemmy, mastodon, nsfw, pixelfed, stackExchange, webmail } from './urlPresetDomains';
@@ -423,10 +424,22 @@ export const defaultExclusions: UrlPreset[] = [
   'personal', 'payroll', 'documents', 'cloud', 'calendar', 'ai',
 ];
 
+export function presetTitle(key: UrlPreset) {
+  const title = urlPresets[key].title;
+  return title === 'Wikipedia' || title === 'GitHub' || title === 'Hacker News' || title === 'Internet Archive'
+    || title === 'Gmail' || title === 'NSFW' ? title : t(title);
+}
+
 export function matchesUrlPreset(url: string, selected: readonly UrlPreset[]) {
-  if (!selected.length) return false;
+  return !matchingUrlPresets(url, selected).next().done;
+}
+
+// Automatic saves stop after the first match. Manual confirmations need
+// every matching name, but should parse and hash each hostname only once.
+export function* matchingUrlPresets(url: string, selected: readonly UrlPreset[]) {
+  if (!selected.length) return;
   const parsed = new URL(url);
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return;
   let host = parsed.hostname.replace(/\.$/, '');
   const dot = host.indexOf('.');
   if (dot > 0 && googleDomains.has(host.slice(dot + 1))) host = googleService(host.slice(0, dot));
@@ -438,13 +451,15 @@ export function matchesUrlPreset(url: string, selected: readonly UrlPreset[]) {
   // Only hash candidates for selected rules that need them. Reuse digests
   // across presets for this URL without keeping a history of visited hosts.
   const hashes: string[] = [];
-  return selected.some(key => urlPresets[key].rules.some(rule => {
-    function matches(suffix: string, index: number) {
-      // A digest in the list is never itself a literal hostname.
-      if (rule.hosts.has(suffix) && !isHostHash(suffix)) return true;
-      return rule.hasHashes && rule.hosts.has(hashes[index] ??= hashHostname(suffix));
-    }
-    const hostMatches = !rule.hosts.size || (rule.subdomains ? suffixes.some(matches) : matches(host, 0));
-    return hostMatches && (!rule.route || rule.route.test(route));
-  }));
+  for (const key of selected) {
+    if (urlPresets[key].rules.some(rule => {
+      function matches(suffix: string, index: number) {
+        // A digest in the list is never itself a literal hostname.
+        if (rule.hosts.has(suffix) && !isHostHash(suffix)) return true;
+        return rule.hasHashes && rule.hosts.has(hashes[index] ??= hashHostname(suffix));
+      }
+      const hostMatches = !rule.hosts.size || (rule.subdomains ? suffixes.some(matches) : matches(host, 0));
+      return hostMatches && (!rule.route || rule.route.test(route));
+    })) yield key;
+  }
 }

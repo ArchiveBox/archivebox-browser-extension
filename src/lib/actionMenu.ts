@@ -1,3 +1,5 @@
+import { archiveableTabPage, archiveBoxServerUrlMatches } from './archiveboxUrlExclusions';
+import { confirmFromBackground } from './manualArchive';
 import { matchesUrlPreset } from './urlPresets';
 import { localServer } from './localServer';
 import { actionMenuItems, isClickedPageTab, menuAction, pageSaveId } from './actionMenuItems';
@@ -36,12 +38,35 @@ export function rebuildActionMenus(): Promise<void> {
   return menuUpdate;
 }
 
+async function confirmTabs(tabs: Browser.tabs.Tab[]) {
+  const config = await getConfig();
+  const urls = tabs.flatMap(tab => {
+    const page = archiveableTabPage(tab);
+    if (!page || tab.incognito || config.servers.some(server => archiveBoxServerUrlMatches(server.server, page.url))) return [];
+    return [page.url];
+  });
+  return confirmFromBackground(config, urls);
+}
+
+export async function saveCurrentTab(tab: Browser.tabs.Tab | undefined, save: SaveTab) {
+  if (!tab?.id || tab.incognito) return false;
+  if (!tab.url) {
+    if (!(await browser.permissions.request({ permissions: ['tabs'] }).catch(() => false))) return false;
+    tab = await browser.tabs.get(tab.id).catch(() => undefined);
+    if (!tab?.id || tab.incognito) return false;
+  }
+  if (!(await confirmTabs([tab]))) return;
+  return save(tab);
+}
+
 async function saveWindow(tab: Browser.tabs.Tab, save: SaveTab, close: boolean) {
   if (tab.windowId === undefined || tab.windowId < 0 || tab.incognito) throw new Error(t('Use a normal browser window to save tabs.'));
   if (!(await browser.permissions.request({ permissions: ['tabs'] }))) throw new Error(t('Tab permission denied; no tabs were closed.'));
   await navigator.locks.request(`archivebox-menu-window-${tab.windowId}`, { ifAvailable: true }, async lock => {
     if (!lock) throw new Error(t('This window is already being saved.'));
     const tabs = await browser.tabs.query({ windowId: tab.windowId });
+    // Ask before saving or closing even the first tab in a mixed selection.
+    if (!(await confirmTabs(tabs))) return;
     let saved = 0, closed = 0, kept = 0;
     for (const candidate of tabs) {
       if (!candidate.id) { kept++; continue; }
@@ -109,7 +134,9 @@ export async function handleActionMenu(
   try {
     if (page && !isClickedPageTab(tab, click.pageUrl)) throw new Error(t('Choose a normal HTTP or HTTPS page first.'));
     if (action === 'save') {
-      if (!tab || !(await save(tab))) throw new Error(t('The tab was not saved. It remains open.'));
+      const saved = await saveCurrentTab(tab, save);
+      if (saved === undefined) return;
+      if (!saved) throw new Error(t('The tab was not saved. It remains open.'));
       return feedback(t('Current tab saved.'));
     }
     const links: Record<string, string> = {

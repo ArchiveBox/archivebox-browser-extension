@@ -180,7 +180,7 @@ test('four starting sites and private exclusions persist independently of custom
     const enabled = page.getByLabel('Enable automatic archiving', { exact: true });
     await expect(enabled).not.toBeChecked();
     await expect(allow.getByText('ArchiveBox will automatically save URLs you visit on these sites as you browse.', { exact: true })).toBeVisible();
-    await expect(deny.getByText('ArchiveBox will skip these URLs, even on sites you’ve chosen to save.', { exact: true })).toBeVisible();
+    await expect(deny.getByText("ArchiveBox will not archive these URLs automatically, even on sites you've added to the \"Sites to Save\" list above. (You can still archive them manually however.)", { exact: true })).toBeVisible();
     await expect(allow.getByRole('checkbox', { checked: true })).toHaveCount(4);
     for (const name of ['Wikipedia', 'GitHub', 'Hacker News', 'Internet Archive']) {
       await expect(allow.getByRole('checkbox', { name, exact: true })).toBeChecked();
@@ -281,4 +281,71 @@ test('presets without domains show examples and their full URL patterns', async 
       await row.locator('summary').click();
     }
   } finally { await harness.close(); }
+});
+
+test('manual popup saves ask before writing skipped pages with automatic archiving off', async () => {
+  const document = await readFile(new URL('./fixtures/auto-archive.html', import.meta.url));
+  const server = createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html' });
+    response.end(document);
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Missing fixture port');
+  const origin = 'http://127.0.0.1:' + address.port;
+  const harness = await launchExtension(['tabs'], ['<all_urls>']);
+  try {
+    const options = await harness.context.newPage();
+    const extension = 'chrome-extension://' + harness.id;
+    await options.goto(extension + '/options.html#Configuration');
+    await expect(options.getByLabel('Enable automatic archiving')).not.toBeChecked();
+    const skip = options.getByRole('group', { name: 'Sites to skip' });
+    await skip.getByRole('tab', { name: 'Regex' }).click();
+    await skip.getByRole('textbox').fill('/family/\n\nnext=private');
+    await waitForSavedSettings(options);
+    const target = await harness.context.newPage();
+    const messages: string[] = [];
+    for (const path of ['/login/password?next=private', '/family/album']) {
+      await target.goto(origin + path);
+      for (const accept of [false, true]) {
+        await target.bringToFront();
+        const popup = await harness.context.newPage();
+        popup.on('dialog', async dialog => {
+          messages.push(dialog.message());
+          if (accept) await dialog.accept();
+          else await dialog.dismiss();
+        });
+        const before = messages.length;
+        await popup.goto(extension + '/popup.html');
+        await expect.poll(() => messages.length).toBe(before + 1);
+        expect(messages.at(-1)).toContain('Sites to skip');
+        expect(messages.at(-1)).toContain('127.0.0.1');
+        expect(messages.at(-1)).not.toContain('next=private');
+        expect(messages.at(-1)).toContain('ArchiveBox extension options');
+        expect(messages.at(-1)).toContain('Automatic Archiving → Sites to skip');
+        if (path.startsWith('/login')) {
+          expect(messages.at(-1)).toContain('Login & logout');
+          expect(messages.at(-1)).toContain('Passwords & signups');
+          expect(messages.at(-1)).toContain('Custom rule (line 3)');
+        } else expect(messages.at(-1)).toContain('Custom rule (line 1)');
+        if (accept) {
+          await expect.poll(async () => (await readSnapshots(options)).some(row => row.url === origin + path)).toBe(true);
+          await popup.close();
+        } else {
+          await expect.poll(() => popup.isClosed()).toBe(true);
+          expect((await readSnapshots(options)).some(row => row.url === origin + path)).toBe(false);
+        }
+        expect(messages).toHaveLength(before + 1);
+      }
+    }
+    await target.goto(origin + '/news');
+    const popup = await harness.context.newPage();
+    popup.on('dialog', async dialog => { messages.push(dialog.message()); await dialog.dismiss(); });
+    await popup.goto(extension + '/popup.html');
+    await expect.poll(async () => (await readSnapshots(options)).map(row => row.url)).toContain(origin + '/news');
+    expect(messages).toHaveLength(4);
+  } finally {
+    await harness.close();
+    server.close();
+  }
 });

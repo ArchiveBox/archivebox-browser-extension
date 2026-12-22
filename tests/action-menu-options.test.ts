@@ -29,6 +29,10 @@ coreTest('site history is reviewed before sending one real shared-tag crawl', as
       await options.getByLabel(label, { exact: true }).blur();
       await waitForSavedSettings(options);
     }
+    const skip = options.getByRole('group', { name: 'Sites to skip' });
+    await skip.getByRole('tab', { name: 'Regex' }).click();
+    await skip.getByRole('textbox').fill('/first$');
+    await waitForSavedSettings(options);
     const requestBodies: Array<{ urls: string[]; tag: string; depth: number; only_new: boolean }> = [];
     options.on('request', request => {
       if (request.method() === 'POST' && request.url() === archivebox.server + '/api/v1/cli/add') {
@@ -48,7 +52,21 @@ coreTest('site history is reviewed before sending one real shared-tag crawl', as
     for (const url of selected) await options.locator('tbody tr').filter({ hasText: url }).getByRole('checkbox').check();
     expect(requestBodies).toEqual([]);
     const before = (await archivebox.api('/api/v1/crawls/crawls')).length;
-    await options.getByRole('button', { name: 'Queue One Crawl (2)', exact: true }).click();
+    const queue = options.getByRole('button', { name: 'Queue One Crawl (2)', exact: true });
+    const dialogs: string[] = [];
+    options.on('dialog', async dialog => {
+      dialogs.push(dialog.message());
+      if (dialogs.length === 1) await dialog.dismiss();
+      else await dialog.accept();
+    });
+    await queue.click();
+    expect(dialogs).toHaveLength(1);
+    expect(dialogs[0]).toContain('Custom rule (line 1)');
+    expect(requestBodies).toEqual([]);
+    expect(await readSnapshots(options)).toEqual([]);
+    expect((await archivebox.api('/api/v1/crawls/crawls')).length).toBe(before);
+    await queue.click();
+    expect(dialogs).toHaveLength(2);
     await expect(options.getByText('Queued 2 URLs in one crawl, tagged history-127.0.0.1.', { exact: true })).toBeVisible();
     expect(requestBodies).toHaveLength(1);
     expect(requestBodies[0]).toMatchObject({ tag: 'history-127.0.0.1', depth: 0, only_new: true });
@@ -157,4 +175,36 @@ test('disposable browser registers page actions and retains the original save it
   } finally {
     await harness.close();
   }
+});
+
+test('worker confirmations name all matching presets and cancel the whole selection', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
+    await expect(page.getByLabel('Enable automatic archiving')).not.toBeChecked();
+    const prompts: string[] = [];
+    harness.context.on('dialog', async dialog => {
+      prompts.push(dialog.message());
+      await dialog.dismiss();
+    });
+    // Use the same worker entry point as a manual server submission. The
+    // selection must be declined even before a destination is resolved.
+    const response = await page.evaluate(async () => {
+      const api = (globalThis as typeof globalThis & { chrome: typeof browser }).chrome;
+      return api.runtime.sendMessage({
+        type: 'archivebox_add', server_id: 'local',
+        body: { urls: ['https://mail.google.com/mail/u/0/#inbox', 'https://news.ycombinator.com/login', 'https://archive.org/'], tags: [] },
+      });
+    });
+    expect(response.ok).toBe(false);
+    expect(prompts).toHaveLength(1);
+    expect(prompts[0]).toContain('2 of 3 URLs');
+    expect(prompts[0]).toContain('Gmail');
+    expect(prompts[0]).toContain('Login & logout');
+    expect(prompts[0]).not.toContain('#inbox');
+    expect(prompts[0]).not.toContain('archive.org');
+    expect(harness.context.pages().some(tab => tab.url().endsWith('/confirm.html'))).toBe(false);
+    expect(await readSnapshots(page)).toEqual([]);
+  } finally { await harness.close(); }
 });

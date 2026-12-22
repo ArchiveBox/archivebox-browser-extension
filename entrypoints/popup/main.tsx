@@ -1,3 +1,4 @@
+import { confirmManualArchive } from '@/src/lib/manualArchive';
 import { localServer } from '@/src/lib/localServer';
 import { defaultServers, requireServer } from '@/src/lib/server_registry';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -106,7 +107,7 @@ function ArchiveBoxOverlay() {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [recentTags, setRecentTags] = useState<string[]>([]);
   const [input, setInput] = useState('');
-  const [status, setStatus] = useState(t("Saved locally..."));
+  const [status, setStatus] = useState('');
   const [statusLink, setStatusLink] = useState<{ href: string; label: string; status: string } | null>(null);
   const [ok, setOk] = useState<boolean | null>(null);
   const [depth, setDepth] = useState<ArchiveDepth>(0);
@@ -221,9 +222,13 @@ function ArchiveBoxOverlay() {
   }, []);
 
   async function refresh(checkServer = false) {
-    let configured = defaultServers(await getConfig())[0] || null;
+    const config = await getConfig();
+    let configured = defaultServers(config)[0] || null;
     const archivebox_server_url = configured?.server || '';
     const nextActivePage = activePage || await getActivePage();
+    // Opening the toolbar popup is itself a save. Gate the first write and
+    // server lookup together, before exposing any capture or upload actions.
+    if (!activePage && !confirmManualArchive(config, [nextActivePage.url])) return close();
     setActivePage(nextActivePage);
     const { currentSnapshot: savedSnapshot } = await getCurrentSnapshot(nextActivePage);
     if (configured) configured = await resolvePersona(configured, savedSnapshot, nextActivePage.tabId);
@@ -337,6 +342,9 @@ function ArchiveBoxOverlay() {
 
   async function saveTags(tags: string[]) {
     const nextActivePage = activePage || await getActivePage();
+    // Without a remote snapshot, a tag edit can retry the entire submission.
+    if (server?.policy.upload_metadata_to_server && !snapshot?.remote_copies?.[server_id]?.snapshot_id
+      && !confirmManualArchive(await getConfig(), [nextActivePage.url])) return;
     setActivePage(nextActivePage);
     const { currentSnapshot } = await getCurrentSnapshot(nextActivePage);
     const previousTags = currentSnapshot.tags;
@@ -366,8 +374,9 @@ function ArchiveBoxOverlay() {
 
   async function saveDepth(nextDepth: ArchiveDepth) {
     setCrawlMenuOpen(false);
-    setDepth(nextDepth);
     const nextActivePage = activePage || await getActivePage();
+    if (!confirmManualArchive(await getConfig(), [nextActivePage.url])) return;
+    setDepth(nextDepth);
     setActivePage(nextActivePage);
     const { currentSnapshot } = await getCurrentSnapshot(nextActivePage);
     currentSnapshot.depth = nextDepth;
@@ -461,19 +470,22 @@ function ArchiveBoxOverlay() {
   }
 
   useEffect(() => {
+    // StrictMode can remount the effect while settings are loading. Only
+    // the current mount may prompt or start a save.
+    let current = true;
     getConfig()
       .then(({ ui_language }) => {
         setUiLanguage(ui_language);
         document.title = t('Save to ArchiveBox');
       })
       .catch(() => undefined)
-      .then(() => refresh(true))
+      .then(() => current ? refresh(true) : undefined)
       .catch(showPageError);
     function closeOnEscape(event: KeyboardEvent) {
       if (event.key === 'Escape') close();
     }
     document.addEventListener('keydown', closeOnEscape);
-    return () => document.removeEventListener('keydown', closeOnEscape);
+    return () => { current = false; document.removeEventListener('keydown', closeOnEscape); };
   }, []);
 
   useEffect(() => {
@@ -512,6 +524,7 @@ function ArchiveBoxOverlay() {
   async function changePersona(persona: string) {
     setPersonaMenuOpen(false);
     if (!snapshot || !server || persona === selectedPersona) return;
+    if (!confirmManualArchive(await getConfig(), [snapshot.url])) return;
     setChangingPersona(true);
     try {
       const updated = await updateSnapshot(snapshot.id, item => ({
@@ -531,7 +544,7 @@ function ArchiveBoxOverlay() {
   }
 
   async function syncRemoteSnapshot() {
-    if (!snapshot) return;
+    if (!snapshot || !confirmManualArchive(await getConfig(), [snapshot.url])) return;
     await sendToArchiveBox(snapshot.url, snapshot.tags, snapshot.depth ?? depth, snapshot.id, true);
   }
 
@@ -601,7 +614,7 @@ function ArchiveBoxOverlay() {
   }
 
   async function restoreSnapshot() {
-    if (!snapshot || deleteBusy) return;
+    if (!snapshot || deleteBusy || !confirmManualArchive(await getConfig(), [snapshot.url])) return;
     setDeleteBusy(true);
     try {
       if (deleted === 'local') await putSnapshots([snapshot]);
@@ -845,6 +858,10 @@ function ArchiveBoxOverlay() {
       return;
     }
     const nextActivePage = activePage || await getActivePage();
+    // Viewing an existing file needs no new decision. A fresh capture can
+    // also upload the artifact to a previously synced server snapshot.
+    const existing = kind === 'screenshot' ? snapshot?.screenshot || snapshot?.viewport_screenshot : snapshot?.[kind];
+    if (!existing && !confirmManualArchive(await getConfig(), [nextActivePage.url])) return;
     setActivePage(nextActivePage);
     const { currentSnapshot } = await getCurrentSnapshot(nextActivePage);
     if (kind === 'screenshot' && (currentSnapshot.screenshot || currentSnapshot.viewport_screenshot)) {
@@ -1036,10 +1053,10 @@ function ArchiveBoxOverlay() {
         ? `✓ ${t("Screenshot")} ${savedScreenshotCount}`
         : t("Screenshot");
 
-  if (needsTabAccess) return (
+  if (!activePage) return (
     <section className="archivebox-overlay" aria-label={t("ArchiveBox save panel")}>
       <p role="status">{status}</p>
-      <button className="archivebox-overlay__capture-button" onClick={allowTabAccess}>{t("Allow tab access")}</button>
+      {needsTabAccess && <button className="archivebox-overlay__capture-button" onClick={allowTabAccess}>{t("Allow tab access")}</button>}
     </section>
   );
 
@@ -1170,8 +1187,9 @@ function ArchiveBoxOverlay() {
                 type="button"
                 role="menuitem"
                 disabled={!server || server.server === localServer || !pageUrl}
-                onClick={() => {
+                onClick={async () => {
                   setCrawlMenuOpen(false);
+                  if (!confirmManualArchive(await getConfig(), [pageUrl])) return;
                   const url = archiveBoxDomainCrawlUrl(destination().server, pageUrl, selectedPersona);
                   void browser.tabs.create({ url }).catch(showPageError);
                 }}
