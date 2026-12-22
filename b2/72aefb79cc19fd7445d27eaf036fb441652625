@@ -1,0 +1,121 @@
+.github/workflows/ci.yml
+  s_573d8b2bbfd73a::t_acb34499b5dab7 68-69
+.github/workflows/release.yml
+  s_573d8b2bbfd73a::t_07017d800e750b 10-18,62-63,80-83,220-226,263,294,308,321,382,395,402,433,447
+docs/chrome/description.ar.md
+  s_573d8b2bbfd73a::t_5562256d844248 1-19
+docs/chrome/description.de.md
+  s_573d8b2bbfd73a::t_3a2d52fd49b4c5 1-19
+docs/chrome/description.es.md
+  s_573d8b2bbfd73a::t_9fcf3a9bff8067 12
+docs/chrome/description.fr.md
+  s_573d8b2bbfd73a::t_ec458018f16688 1-19
+docs/chrome/description.md
+  s_573d8b2bbfd73a::t_3f625c19c7bd48 12
+docs/chrome/description.ru.md
+  s_573d8b2bbfd73a::t_4cf0d3acb691a5 1-19
+docs/chrome/description.zh_CN.md
+  s_573d8b2bbfd73a::t_17447ceb01b0e1 12
+docs/chrome/listing.json
+  s_573d8b2bbfd73a::t_56fd9bbdf75706 13,19,25,27-50,53,57-61
+docs/edge/description.ar.md
+  s_573d8b2bbfd73a::t_9e1399dad732cd 1-19
+docs/edge/description.de.md
+  s_573d8b2bbfd73a::t_a82a12fb305854 1-19
+docs/edge/description.es.md
+  s_573d8b2bbfd73a::t_8657386fea41dc 12
+docs/edge/description.fr.md
+  s_573d8b2bbfd73a::t_a5ee5abef1733f 1-19
+docs/edge/description.md
+  s_573d8b2bbfd73a::t_07cfe4a560874d 12
+docs/edge/description.ru.md
+  s_573d8b2bbfd73a::t_79f5c6baf1f56d 1-19
+docs/edge/description.zh_CN.md
+  s_573d8b2bbfd73a::t_4665e779ece082 12
+docs/edge/listing.json
+  s_573d8b2bbfd73a::t_358a319043a2a7 13,19,25,27-50,53,57-61
+docs/firefox/description.ar.md
+  s_573d8b2bbfd73a::t_afbe8621dcb5ad 1-18
+docs/firefox/description.de.md
+  s_573d8b2bbfd73a::t_f377bc2bd9f7b0 1-18
+docs/firefox/description.es.md
+  s_573d8b2bbfd73a::t_523f6138408cb7 11
+docs/firefox/description.fr.md
+  s_573d8b2bbfd73a::t_a0a6f8f1034fe4 1-18
+docs/firefox/description.md
+  s_573d8b2bbfd73a::t_19dd363433a093 11
+docs/firefox/description.ru.md
+  s_573d8b2bbfd73a::t_76cb80486505b6 1-18
+docs/firefox/description.zh_CN.md
+  s_573d8b2bbfd73a::t_d1e261be4ab73e 11
+docs/firefox/listing.json
+  s_573d8b2bbfd73a::t_8254f713a0bbff 13,19,25,27-50,53,57-61,88-92,100-104,112-116,124-128,136-140
+docs/safari/description.ar.md
+  s_573d8b2bbfd73a::t_a17384ad4051cc 1-15
+docs/safari/description.de.md
+  s_573d8b2bbfd73a::t_cad69ce3075c90 1-15
+docs/safari/description.es.md
+  s_573d8b2bbfd73a::t_f47baf8089dd71 8
+docs/safari/description.fr.md
+  s_573d8b2bbfd73a::t_6b65b4b120ebf2 1-15
+docs/safari/description.md
+  s_573d8b2bbfd73a::t_3b52d1d95c4b06 8
+docs/safari/description.ru.md
+  s_573d8b2bbfd73a::t_3475bc704b2d9d 1-15
+docs/safari/description.zh_CN.md
+  s_573d8b2bbfd73a::t_101b6911e3e39e 8
+docs/safari/ios-description.ar.md
+  s_573d8b2bbfd73a::t_84e65f1c2603a0 1-14
+docs/safari/ios-description.de.md
+  s_573d8b2bbfd73a::t_077b6da2b204b8 1-14
+docs/safari/ios-description.es.md
+  s_573d8b2bbfd73a::t_b56c99252a7275 7
+docs/safari/ios-description.fr.md
+  s_573d8b2bbfd73a::t_6f65e6b23992c5 1-14
+docs/safari/ios-description.md
+  s_573d8b2bbfd73a::t_7f83385fddb334 7
+docs/safari/ios-description.ru.md
+  s_573d8b2bbfd73a::t_88c216837a5434 1-14
+docs/safari/ios-description.zh_CN.md
+  s_573d8b2bbfd73a::t_eb0657c8f15949 7
+docs/safari/ios-listing.json
+  s_573d8b2bbfd73a::t_86a9ace425fd5a 8,12,16,18-33
+docs/safari/listing.json
+  s_573d8b2bbfd73a::t_e8afa93552089c 13,19,25,27-50,53,57-61
+docs/shared/description.ar.md
+  s_573d8b2bbfd73a::t_764725cded3816 1-19
+docs/shared/description.de.md
+  s_573d8b2bbfd73a::t_aa0174ff62a958 1-19
+docs/shared/description.es.md
+  s_573d8b2bbfd73a::t_6a118f9bda5e86 12
+docs/shared/description.fr.md
+  s_573d8b2bbfd73a::t_4c4a70baa230e7 1-19
+docs/shared/description.md
+  s_573d8b2bbfd73a::t_9779070668cff5 12
+docs/shared/description.ru.md
+  s_573d8b2bbfd73a::t_b67eeecef89e31 1-19
+docs/shared/description.zh_CN.md
+  s_573d8b2bbfd73a::t_f20698ff2e838e 12
+docs/shared/listing.json
+  s_573d8b2bbfd73a::t_6561b34eab2bc4 13,19,25,27-50
+scripts/check-store-locales.mjs
+  s_573d8b2bbfd73a::t_d6052509e850d1 1-55
+scripts/submit-firefox-screenshots.py
+  s_573d8b2bbfd73a::t_d7294309a81ed3 4,7,11,34-35,55-94,100-114,131,134-137,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b272aefb79cc19fd7445d27eaf036fb441652625",
+  "prompts": {},
+  "sessions": {
+    "s_573d8b2bbfd73a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29ac6-d296-7f40-b2ab-c2365f9a888e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
