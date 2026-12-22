@@ -30,6 +30,8 @@ import {
   ExternalLink,
   FileInput,
   ListFilter,
+  ArrowDownWideNarrow,
+  Check,
   Library,
   Tag,
   Tags,
@@ -84,6 +86,8 @@ import {
   updateSnapshot,
   updateSnapshots,
   type SnapshotSort,
+  type SnapshotQuery,
+  type TagSort,
 } from '@/src/lib/models';
 import { renderMhtmlToHtml } from '@/src/lib/mhtml';
 import { createSnapshot } from '@/src/lib/snapshots';
@@ -125,9 +129,17 @@ type EditablePersonaSettingKey = Exclude<PersonaSettingKey, 'geolocation'>;
 type SavedUrlSortKey = SnapshotSort['key'];
 // Either explicit ids, or every snapshot matching a search except some, so
 // "select all" covers 100k+ snapshots without loading them.
-type Selection = { all: false; ids: Set<string> } | { all: true; search: string; except: Set<string> };
+type Selection = { all: false; ids: Set<string> } | { all: true; query: SnapshotQuery; except: Set<string> };
 const noSelection: Selection = { all: false, ids: new Set() };
 const savedUrlPageSize = 100;
+const tagSortOptions = [
+  { key: 'count', label: 'Most snapshots' },
+  { key: 'name', label: 'Alphabetical' },
+  { key: 'newest', label: 'Newest snapshot first' },
+] as const;
+function sidebarSort(params: URLSearchParams): TagSort {
+  return tagSortOptions.find(option => option.key === params.get('sidebar_sort'))?.key ?? 'count';
+}
 // Keep the metadata downloads and the files in ZIP in sync.
 const snapshotExports = [
   { format: 'rss', build: snapshotRssBlob, Icon: Rss },
@@ -852,6 +864,7 @@ function useMediaQuery(query: string) {
   useEffect(() => {
     const viewport = window.matchMedia(query);
     const resize = () => setMatches(viewport.matches);
+    resize();
     viewport.addEventListener('change', resize);
     return () => viewport.removeEventListener('change', resize);
   }, [query]);
@@ -889,6 +902,12 @@ function OptionsMain() {
   const [hasMoreSnapshots, setHasMoreSnapshots] = useState(false);
   const [savedCount, setSavedCount] = useState(0);
   const [matchingCount, setMatchingCount] = useState(0);
+  const [activeTag, setActiveTag] = useState(() => menuParams.get('tag') || '');
+  const [tagSort, setTagSort] = useState(() => sidebarSort(menuParams));
+  const [tagSortOpen, setTagSortOpen] = useState(false);
+  const tagSortButton = useRef<HTMLButtonElement>(null);
+  const tagSortMenu = useRef<HTMLDivElement>(null);
+  const [tagSearch, setTagSearch] = useState<string | null>(null);
   const [tagLimit, setTagLimit] = useState(savedUrlPageSize);
   const [tagCounts, setTagCounts] = useState<Array<[string, number]>>([]);
   const [selection, setSelection] = useState<Selection>(noSelection);
@@ -991,6 +1010,8 @@ function OptionsMain() {
     function restoreFilterFromUrl() {
       const nextParams = new URLSearchParams(window.location.search);
       setFilterText(nextParams.get('search') || '');
+      setActiveTag(nextParams.get('tag') || '');
+      setTagSort(sidebarSort(nextParams));
       setHighlightedSnapshotId(nextParams.get('highlight') || '');
     }
     function refreshPersonas(changes: Record<string, { newValue?: unknown }>, area: string) {
@@ -1096,8 +1117,9 @@ function OptionsMain() {
     const timer = window.setTimeout(() => setSearchText(filterText), 200);
     return () => window.clearTimeout(timer);
   }, [filterText]);
-  // A selection belongs to the search it was made in.
-  useEffect(() => setSelection(noSelection), [searchText]);
+  // Keep selection, paging and exports scoped to the same search and tag.
+  const query = useMemo(() => ({ search: searchText, tag: activeTag }), [searchText, activeTag]);
+  useEffect(() => setSelection(noSelection), [query]);
   const savedUrlSort = useMemo<SnapshotSort>(() => ({ key: savedUrlSortKey, direction: savedUrlSortDirection }),
     [savedUrlSortKey, savedUrlSortDirection]);
   // How many rows the current search and sort have paged through (excluding
@@ -1106,10 +1128,9 @@ function OptionsMain() {
   const latestSnapshotLoad = useRef(0);
   const loadSnapshotWindow = useCallback(async (limit: number) => {
     const request = ++latestSnapshotLoad.current;
-    const query = { search: searchText };
     const total = countSnapshots();
     const [{ snapshots: rows, hasMore }, matching, saved] = await Promise.all([
-      listSnapshots(query, savedUrlSort, { offset: 0, limit }), searchText.trim() ? countSnapshots(query) : total, total,
+      listSnapshots(query, savedUrlSort, { offset: 0, limit }), query.search.trim() || query.tag ? countSnapshots(query) : total, total,
     ]);
     // A page opened for one snapshot (?highlight=) shows it even when it is not on the first page.
     const highlighted = highlightedSnapshotId && !rows.some(row => row.id === highlightedSnapshotId)
@@ -1121,16 +1142,20 @@ function OptionsMain() {
     setMatchingCount(matching);
     setSavedCount(saved);
     if (!saved) tagPopover.current?.hidePopover();
-  }, [searchText, savedUrlSort, highlightedSnapshotId]);
+  }, [query, savedUrlSort, highlightedSnapshotId]);
   useEffect(() => { void loadSnapshotWindow(savedUrlPageSize); }, [loadSnapshotWindow]);
   // Counts cover the whole collection. Paging through tags must not reset
   // the saved URL list, and changing the URL search need not recount tags.
   const [tagRevision, setTagRevision] = useState(0);
   useEffect(() => {
     let cancelled = false;
-    void snapshotTagCounts(tagLimit + 1).then(counts => { if (!cancelled) setTagCounts(counts); });
-    return () => { cancelled = true; };
-  }, [tagLimit, tagRevision]);
+    const timer = window.setTimeout(() => {
+      void snapshotTagCounts(tagLimit + 1, tagSort, tagSearch || '').then(counts => {
+        if (!cancelled) setTagCounts(counts);
+      });
+    }, tagSearch ? 150 : 0);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [tagLimit, tagRevision, tagSort, tagSearch]);
   // Writes from any context (popup, background sync, another tab) reload the
   // rows already on screen. Bursts (a bulk edit, an import) coalesce.
   useEffect(() => {
@@ -1155,7 +1180,7 @@ function OptionsMain() {
     try {
       const request = latestSnapshotLoad.current;
       const offset = queriedRows.current;
-      const { snapshots: rows, hasMore } = await listSnapshots({ search: searchText }, savedUrlSort, { offset, limit: savedUrlPageSize });
+      const { snapshots: rows, hasMore } = await listSnapshots(query, savedUrlSort, { offset, limit: savedUrlPageSize });
       if (request !== latestSnapshotLoad.current) return;
       queriedRows.current = offset + savedUrlPageSize;
       setHasMoreSnapshots(hasMore);
@@ -1185,7 +1210,7 @@ function OptionsMain() {
   function selectedBatches(current: Selection = selection): SnapshotBatches {
     return async (fn) => {
       if (current.all) {
-        await forEachSnapshot({ search: current.search }, async (batch) => {
+        await forEachSnapshot(current.query, async (batch) => {
           const chosen = batch.filter((snapshot) => !current.except.has(snapshot.id));
           if (chosen.length) await fn(chosen);
         });
@@ -1260,13 +1285,24 @@ function OptionsMain() {
       : [],
   );
 
-  function updateSavedUrlFilter(value: string) {
+  function updateSavedUrlFilter(value: string, tag = activeTag) {
     setFilterText(value);
-    const nextUrl = value
-      ? `${window.location.pathname}?search=${encodeURIComponent(value)}`
-      : window.location.pathname;
+    setActiveTag(tag);
     setHighlightedSnapshotId('');
-    window.history.pushState({}, '', nextUrl);
+    const url = new URL(window.location.pathname, window.location.href);
+    if (value) url.searchParams.set('search', value);
+    if (tag) url.searchParams.set('tag', tag);
+    if (tagSort !== 'count') url.searchParams.set('sidebar_sort', tagSort);
+    window.history.pushState({}, '', url);
+  }
+
+  function updateTagSort(sort: TagSort) {
+    setTagSort(sort);
+    setTagLimit(savedUrlPageSize);
+    const url = new URL(window.location.href);
+    if (sort === 'count') url.searchParams.delete('sidebar_sort');
+    else url.searchParams.set('sidebar_sort', sort);
+    window.history.replaceState(window.history.state, '', url);
   }
 
   function updateSavedUrlSort(key: SavedUrlSortKey) {
@@ -2009,8 +2045,7 @@ function OptionsMain() {
       ? { ...item, selected: false, isNew: false }
       : item));
     setImportTags('');
-    setFilterText('');
-    window.history.pushState({}, '', window.location.pathname);
+    updateSavedUrlFilter('', '');
     setImportStatus({ kind: 'success', text: t("Successfully imported $1 URLs", imported.length) });
     setTab('urls');
   }
@@ -2083,9 +2118,9 @@ function OptionsMain() {
   }
 
   useLayoutEffect(() => {
-    const panel = editingTags ? tagPopover.current : exportMenu.current;
-    const button = editingTags ? tagButton.current : exportButton.current;
-    if ((!editingTags && !exportMenuOpen) || !panel || !button) return;
+    const panel = tagSortOpen ? tagSortMenu.current : editingTags ? tagPopover.current : exportMenu.current;
+    const button = tagSortOpen ? tagSortButton.current : editingTags ? tagButton.current : exportButton.current;
+    if ((!editingTags && !exportMenuOpen && !tagSortOpen) || !panel || !button) return;
 
     // The native popover floats above the table. Follow the trigger as the
     // toolbar wraps and keep the form above the phone's on-screen keyboard.
@@ -2097,22 +2132,22 @@ function OptionsMain() {
       panel.style.top = `${top}px`;
       panel.style.maxHeight = `${bottom - top - 8}px`;
       const rtl = getComputedStyle(button).direction === 'rtl';
-      const alignLeft = mobile && !editingTags ? !rtl : rtl;
+      const alignLeft = mobile && exportMenuOpen ? !rtl : rtl;
       const left = alignLeft ? rect.left : rect.right - panel.offsetWidth;
       panel.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - panel.offsetWidth - 8))}px`;
     };
     position();
-    window.addEventListener('scroll', position);
+    window.addEventListener('scroll', position, true);
     window.addEventListener('resize', position);
     viewport?.addEventListener('resize', position);
     viewport?.addEventListener('scroll', position);
     return () => {
-      window.removeEventListener('scroll', position);
+      window.removeEventListener('scroll', position, true);
       window.removeEventListener('resize', position);
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
     };
-  }, [editingTags, exportMenuOpen, mobile, filtersInMenu]);
+  }, [editingTags, exportMenuOpen, tagSortOpen, mobile, filtersInMenu]);
 
   useEffect(() => {
     if (!editingTags) return;
@@ -2247,7 +2282,7 @@ function OptionsMain() {
   const selectAll = (
     <input type="checkbox" aria-label={selectAllLabel} checked={allMatchingSelected} disabled={!matchingCount}
       onChange={event => {
-        setSelection(event.currentTarget.checked ? { all: true, search: searchText, except: new Set() } : noSelection);
+        setSelection(event.currentTarget.checked ? { all: true, query, except: new Set() } : noSelection);
         event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
       }} />
   );
@@ -2282,11 +2317,12 @@ function OptionsMain() {
         <section className="layout">
           <div className="panel wide">
             <div className="toolbar saved-url-toolbar">
-              <label className="search-field">
-                <Search size={14} aria-hidden="true" />
-                <input type="search" aria-label={t("Search by URL, title, or tags")} value={filterText} onChange={(event) => updateSavedUrlFilter(event.currentTarget.value)} placeholder={t("Search by URL, title, or tags")} />
-              </label>
-              {filtersInMenu && (mobile || tagCounts.length > 0) && (
+              <div className="search-field">
+                {activeTag ? <TagChip label={activeTag} style={tagColors(activeTag)} removeTitle={t("Clear tag filter")}
+                  onRemove={() => updateSavedUrlFilter(filterText, '')} /> : <Search size={14} aria-hidden="true" />}
+                <input type="search" aria-label={t("Search by URL, title, or tags")} value={filterText} onChange={(event) => updateSavedUrlFilter(event.currentTarget.value)} placeholder={activeTag && mobile ? t("Search") : t("Search by URL, title, or tags")} />
+              </div>
+              {filtersInMenu && (mobile || tagCounts.length > 0 || tagSearch !== null) && (
                 <button ref={filterButton} className="filter-button" popoverTarget="saved-url-filters"
                   title={t("Filters")} aria-label={t("Filters")}>
                   <ListFilter size={18} aria-hidden="true" />
@@ -2313,7 +2349,7 @@ function OptionsMain() {
                     <span>{t("Export")}</span>
                     {!mobile && <ChevronDown size={13} aria-hidden="true" />}
                   </button>
-                  <div ref={exportMenu} id="snapshot-export-menu" className="export-menu__items" popover="auto"
+                  <div ref={exportMenu} id="snapshot-export-menu" className="library-menu" popover="auto"
                     role="menu" aria-label={t("Export")} onToggle={event => setExportMenuOpen(event.newState === 'open')}>
                     {snapshotExports.map(item => (
                       <button key={item.format} role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide"
@@ -2478,13 +2514,44 @@ function OptionsMain() {
               <label>{selectAll}{selectAllLabel}</label>
               <div className="saved-url-sort">{sortButton('date')}{sortButton('title')}</div>
             </>}
-            <h2>{t("Tags")}</h2>
+            <header className="tags-header">
+              {tagSearch === null ? <h2>{t("Tags")}</h2> : (
+                <input type="search" aria-label={t("Find a tag")} placeholder={t("Find a tag") + '…'} autoFocus
+                  value={tagSearch} onChange={event => { setTagSearch(event.currentTarget.value); setTagLimit(savedUrlPageSize); }}
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      setTagSearch(null);
+                      setTagLimit(savedUrlPageSize);
+                    }
+                  }} />
+              )}
+              <button type="button" className="icon-button" title={tagSearch === null ? t("Find a tag") : t("Close")}
+                aria-label={tagSearch === null ? t("Find a tag") : t("Close")} aria-expanded={tagSearch !== null}
+                onClick={() => { setTagSearch(tagSearch === null ? '' : null); setTagLimit(savedUrlPageSize); }}>
+                {tagSearch === null ? <Search size={16} /> : <X size={16} />}
+              </button>
+              <button type="button" className="icon-button" ref={tagSortButton} title={t("Sort tags")} aria-label={t("Sort tags")}
+                aria-haspopup="menu" aria-expanded={tagSortOpen} popoverTarget="library-sort-menu">
+                <ArrowDownWideNarrow size={17} />
+              </button>
+              <div className="library-menu" id="library-sort-menu" ref={tagSortMenu} popover="auto" role="menu"
+                aria-label={t("Sort tags")} onToggle={event => setTagSortOpen(event.newState === 'open')}>
+                {tagSortOptions.map(({ key, label }) => (
+                  <button type="button" key={key} role="menuitemradio" aria-checked={key === tagSort}
+                    popoverTarget="library-sort-menu" popoverTargetAction="hide" onClick={() => updateTagSort(key)}>
+                    {t(label)}{key === tagSort && <Check aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </header>
+            {tagSearch && !tagCounts.length && <p>{t("No matching tags.")}</p>}
             {tagCounts.slice(0, tagLimit).map(([tag, count]) => (
               <button
                 key={tag}
-                className={filterText.toLowerCase() === tag.toLowerCase() ? 'active' : ''}
+                className={activeTag === tag ? 'active' : ''} aria-pressed={activeTag === tag}
                 onClick={event => {
-                  updateSavedUrlFilter(filterText.toLowerCase() === tag.toLowerCase() ? '' : tag);
+                  updateSavedUrlFilter(filterText, activeTag === tag ? '' : tag);
                   event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
                 }}
               >

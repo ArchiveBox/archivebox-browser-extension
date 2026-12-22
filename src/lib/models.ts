@@ -324,7 +324,8 @@ export async function latestSnapshotForUrl(url: string): Promise<Snapshot | null
     { orderBy: [desc(core_snapshot.bookmarked_at)], limit: 1 }))[0] ?? null);
 }
 
-export type SnapshotQuery = { search?: string };
+export type SnapshotQuery = { search?: string; tag?: string };
+export type TagSort = 'count' | 'name' | 'newest';
 export type SnapshotSort = { key: 'date' | 'title'; direction: 'asc' | 'desc' };
 
 // Every whitespace-separated term must appear in the URL, title or tags as a
@@ -332,9 +333,13 @@ export type SnapshotSort = { key: 'date' | 'title'; direction: 'asc' | 'desc' };
 // characters; shorter terms cannot be indexed and are ignored.
 function searchFilter(query: SnapshotQuery): SQL | undefined {
   const terms = (query.search || '').split(/\s+/).filter(term => [...term].length >= 3);
-  if (!terms.length) return undefined;
+  // Sidebar clicks mean exact tag membership, including short names that
+  // the trigram search ignores. Use the same predicate for bulk actions.
+  const tag = query.tag ? sql`EXISTS (SELECT 1 FROM core_snapshot_tags
+    WHERE snapshot_id = core_snapshot.id AND tag_id = (SELECT id FROM core_tag WHERE name = ${query.tag}))` : undefined;
+  if (!terms.length) return tag;
   const match = terms.map(term => `"${term.replaceAll('"', '""')}"`).join(' ');
-  return sql`"core_snapshot".rowid IN (SELECT rowid FROM search_index WHERE search_index MATCH ${match})`;
+  return and(tag, sql`"core_snapshot".rowid IN (SELECT rowid FROM search_index WHERE search_index MATCH ${match})`);
 }
 
 // One page of snapshots for display, plus whether more follow. Pages of a
@@ -427,11 +432,55 @@ export async function snapshotTags(value: string, excluded: string[]): Promise<s
   }
 }
 
-// [tag, number of snapshots], most used first.
-export async function snapshotTagCounts(limit: number): Promise<Array<[string, number]>> {
+// Rank the whole collection before limiting the sidebar. The common count
+// and name views need only core_tag. Aggregate memberships only on demand.
+export async function snapshotTagCounts(limit: number, sort: TagSort = 'count', search = ''): Promise<Array<[string, number]>> {
   const { orm } = await db();
-  return (await orm.select({ name: core_tag.name, num_snapshots: core_tag.num_snapshots }).from(core_tag)
-    .orderBy(desc(core_tag.num_snapshots), core_tag.name).limit(limit)).map(row => [row.name, row.num_snapshots]);
+  const term = search.trim().toLowerCase();
+  // instr treats % and _ literally. SQLite lower() only folds ASCII, so
+  // narrow on an ASCII fragment and check non-ASCII searches in batches.
+  const ascii = term.match(/[\x00-\x7f]+/g)?.sort((a, b) => b.length - a.length)[0] ?? '';
+  let filter = ascii ? sql`instr(lower(${core_tag.name}), ${ascii}) > 0` : undefined;
+  const matches: Array<[string, number]> = [];
+  const fields = { id: core_tag.id, name: core_tag.name, count: core_tag.num_snapshots };
+  const query = orm.select(fields).from(core_tag).$dynamic();
+  const alphabetical = [sql`${core_tag.name} COLLATE NOCASE`, core_tag.id];
+  if (sort === 'newest') {
+    // Most pages need only a few recent snapshots. Include ties at the
+    // cutoff so a tag just past it cannot win the alphabetical tiebreak.
+    const candidates = await orm.select(fields).from(core_tag).where(filter).limit(limit);
+    if (candidates.length < 2 && limit > 1) {
+      return candidates.filter(row => row.name.toLowerCase().includes(term)).map(row => [row.name, row.count]);
+    }
+    const recent = orm.select({ id: core_snapshot.id }).from(core_snapshot)
+      .where(sql`bookmarked_at >= coalesce((SELECT bookmarked_at FROM core_snapshot
+        ORDER BY bookmarked_at DESC LIMIT 1 OFFSET ${batchSize}), '')`);
+    query.innerJoin(core_snapshot_tags, eq(core_snapshot_tags.tag_id, core_tag.id))
+      .innerJoin(core_snapshot, eq(core_snapshot.id, core_snapshot_tags.snapshot_id))
+      .groupBy(core_tag.id)
+      .orderBy(desc(sql`max(${core_snapshot.bookmarked_at})`), ...alphabetical);
+    const rows = await query.where(and(filter, inArray(core_snapshot_tags.snapshot_id, recent))).limit(limit);
+    if (ascii === term || (rows.length === candidates.length && rows.length < limit)) {
+      for (const { name, count } of rows) {
+        if (ascii === term || name.toLowerCase().includes(term)) matches.push([name, count]);
+      }
+      if (rows.length === candidates.length) return matches;
+      // Only the remaining tags need a full-history lookup. Filter on the
+      // membership table before joining potentially many older snapshots.
+      filter = and(filter, notInArray(core_snapshot_tags.tag_id, rows.map(row => row.id)));
+    }
+  } else {
+    query.orderBy(...(sort === 'count' ? [desc(core_tag.num_snapshots)] : []), ...alphabetical);
+  }
+  const pageSize = ascii === term ? limit - matches.length : batchSize;
+  for (let offset = 0; ; offset += pageSize) {
+    const rows = await query.where(filter).limit(pageSize).offset(offset);
+    for (const row of rows) {
+      if (ascii === term || row.name.toLowerCase().includes(term)) matches.push([row.name, row.count]);
+      if (matches.length === limit) return matches;
+    }
+    if (rows.length < pageSize) return matches;
+  }
 }
 
 // Which of these URLs already have a snapshot (for import "new" markers).

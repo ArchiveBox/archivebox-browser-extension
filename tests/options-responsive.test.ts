@@ -216,6 +216,13 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
     const panel = page.locator('.tags-panel');
     await expect(panel.locator('button b')).toHaveCount(100);
     await expect(panel).not.toContainText('Été_100%');
+    await panel.getByRole('button', { name: 'Find a tag' }).click();
+    const tagSearch = panel.getByRole('searchbox', { name: 'Find a tag' });
+    await tagSearch.fill('té_100%');
+    await expect(panel.locator('button b')).toHaveCount(1);
+    await expect(panel.getByText('Été_100%', { exact: true })).toBeVisible();
+    await tagSearch.press('Escape');
+    await expect(panel.locator('button b')).toHaveCount(100);
     // Autocomplete must reach beyond the loaded sidebar, preserve Unicode
     // casing and treat SQL wildcard characters as literal tag text.
     const row = rows.filter({ hasText: 'a-long-tag-name-with-no-spaces-to-test-wrapping' });

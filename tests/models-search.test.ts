@@ -1,3 +1,5 @@
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
 import { expect, test } from '@playwright/test';
 import { launchExtension, readSnapshots, seedSnapshots } from './helpers/extension';
 import type { Snapshot } from '../src/lib/types';
@@ -74,6 +76,91 @@ test('two open options pages preserve concurrent tags on the same SQLite snapsho
         await expect(page.locator('.saved-url-table').getByTitle(`Remove tag ${tag}`, { exact: true })).toBeVisible();
       }
     }
+  } finally {
+    await harness.close();
+  }
+});
+
+test('Tags sidebar sorts the full collection and filters by exact membership independently of search', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    await page.goto(`chrome-extension://${harness.id}/options.html`);
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const panel = page.locator('.tags-panel');
+    await expect(panel).toBeVisible();
+    const records: Snapshot[] = ['mars', 'jupiter', 'earth', 'moon'].map((planet, i) => ({
+      id: planet, title: planet, url: `https://science.nasa.gov/${planet}/`,
+      timestamp: `2026-01-0${[3, 2, 4, 1][i]}T00:00:00Z`, tags: [['space'], ['AI', 'space'], ['Air'], ['AI', 'space']][i]!,
+    }));
+    await seedSnapshots(page, records);
+    const labels = panel.locator(':scope > button:has(b) > span');
+    await expect(labels).toHaveText(['space', 'AI', 'Air']);
+    const sort = panel.getByRole('button', { name: 'Sort tags' });
+    const choose = async (name: string) => {
+      await sort.click();
+      const menu = panel.getByRole('menu', { name: 'Sort tags' });
+      await expect(menu).toBeInViewport({ ratio: 1 });
+      await expect(menu.getByRole('menuitemradio', { checked: true })).toHaveCount(1);
+      await menu.getByRole('menuitemradio', { name, exact: true }).click();
+      await expect(menu).toBeHidden();
+    };
+    await choose('Alphabetical');
+    await expect(labels).toHaveText(['AI', 'Air', 'space']);
+    await choose('Newest snapshot first');
+    await expect(labels).toHaveText(['Air', 'space', 'AI']);
+    await panel.getByText('AI', { exact: true }).click();
+    const rows = page.locator('.saved-url-table tbody tr');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.locator('.saved-url-title-row strong')).toHaveText(['jupiter', 'moon']);
+    // Select-all must follow exact tag membership even if the sidebar is re-sorted.
+    await page.getByRole('checkbox', { name: 'Select all visible URLs' }).check();
+    await choose('Alphabetical');
+    const cdp = await harness.context.browser()!.newBrowserCDPSession();
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: harness.profile });
+    await page.getByRole('button', { name: 'Export', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'TXT' }).click();
+    const filename = async () => (await readdir(harness.profile)).find(file => file.endsWith('__archivebox_export.txt'));
+    await expect.poll(filename).toBeTruthy();
+    const urls = await readFile(path.join(harness.profile, (await filename())!), 'utf8');
+    expect(urls.trim().split('\n').sort()).toEqual([records[1]!.url, records[3]!.url]);
+    await choose('Newest snapshot first');
+    const search = page.getByRole('searchbox', { name: 'Search by URL, title, or tags' });
+    await search.fill('moon');
+    await expect(rows).toHaveCount(1);
+    await page.reload();
+    await expect(rows.locator('.saved-url-title-row strong')).toHaveText(['moon']);
+    await page.setViewportSize({ width: 320, height: 600 });
+    await page.getByRole('button', { name: 'Filters', exact: true }).click();
+    await sort.click();
+    await expect(panel.getByRole('menuitemradio', { name: 'Newest snapshot first' })).toBeChecked();
+    await page.keyboard.press('Escape');
+    await choose('Most snapshots');
+    await panel.getByRole('button', { name: 'Find a tag' }).click();
+    const find = panel.getByRole('searchbox', { name: 'Find a tag' });
+    await find.fill('AIR');
+    await expect(labels).toHaveText(['Air']);
+    await expect(search).toHaveValue('moon');
+    await find.fill('missing');
+    await expect(panel.getByText('No matching tags.')).toBeVisible();
+    await find.fill('ai');
+    await expect(labels).toHaveText(['AI', 'Air']);
+    await panel.getByText('AI', { exact: true }).click();
+    await expect(panel).toBeHidden();
+    await search.clear();
+    await expect(rows).toHaveCount(4);
+
+    // More than a batch of recent saves can share just one tag. The older
+    // tags still belong on the first page, ordered by their own newest save.
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await panel.getByRole('button', { name: 'Close' }).click();
+    await seedSnapshots(page, Array.from({ length: 510 }, (_, index) => ({
+      ...records[0]!, id: `recent-${index}`, url: `https://science.nasa.gov/mars/?page=${index}`,
+      tags: ['recent'], timestamp: new Date(Date.UTC(2026, 1, 1, 0, index)).toISOString(),
+    })));
+    await expect(labels).toHaveText(['recent', 'space', 'AI', 'Air']);
+    await choose('Newest snapshot first');
+    await expect(labels).toHaveText(['recent', 'Air', 'space', 'AI']);
   } finally {
     await harness.close();
   }

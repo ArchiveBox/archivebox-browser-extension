@@ -137,6 +137,24 @@ test(`saved URLs stay fast with ${total} snapshots`, async ({}, testInfo) => {
     await testInfo.attach('heap-diagnostic.json', { body: JSON.stringify(heapDiagnostic, null, 2), contentType: 'application/json' });
     await cdp?.detach().catch(() => {});
     expect(heapMb).toBeLessThan(80);
+
+    // Rank over the full library even while a search narrows the table to
+    // one row. The newest snapshot has both a tag and a reading status.
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const sidebar = page.locator('.tags-panel');
+    const labels = sidebar.locator(':scope > button:has(b) > span');
+    await expect(labels.first()).toHaveText('read');
+    await sidebar.getByRole('button', { name: 'Sort tags' }).click();
+    const start = performance.now();
+    await sidebar.getByRole('menuitemradio', { name: 'Newest snapshot first' }).click();
+    const latest = total - 1;
+    const firstTags = [`tag${latest % 50}`, latest % 7 ? 'read' : 'unread'].sort();
+    await expect(labels.first()).toHaveText(firstTags[0]!);
+    await expect(labels.nth(1)).toHaveText(firstTags[1]!);
+    const newestTagRender = performance.now() - start;
+    console.log('Newest snapshot first (ms)', newestTagRender);
+    expect(newestTagRender).toBeLessThan(1500);
+    await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(1);
   } finally {
     await harness.close();
   }
