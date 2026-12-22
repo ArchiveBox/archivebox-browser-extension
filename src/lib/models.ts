@@ -362,23 +362,25 @@ export async function listSnapshots(query: SnapshotQuery, sort: SnapshotSort, pa
   const ids = query.domain ? await domainRows(query.domain) : undefined;
   // IDs already follow the date index, including its tie order. Restrict
   // the read to this page before looking up any snapshot metadata.
-  let offset = page.offset;
-  let where: SQL | undefined;
+  const { offset, limit } = page;
   if (ids && !query.tag && !query.search?.trim() && sort.key === 'date') {
+    // We already know the total. Avoid fetching another host record,
+    // its captures and its remote receipts just to detect the next page.
     const end = Math.max(0, ids.length - offset);
-    const visible = sort.direction === 'asc' ? ids.slice(Math.max(0, end - page.limit - 1), end)
-      : ids.slice(offset, offset + page.limit + 1);
-    where = inArray(sql`rowid`, visible);
-    offset = 0;
-  } else {
-    where = searchFilter(query, ids);
-    // The date index finds a page of popular tags quickly, but looking
-    // for one old match would walk the entire history. Narrow rare tags
-    // with the existing content index, then still check exact membership.
-    if (!ids && query.tag && [...query.tag].length >= 3 && await countSnapshots({ tag: query.tag }) <= batchSize) {
-      const term = '"' + query.tag.replaceAll('"', '""') + '"';
-      where = and(where, sql`core_snapshot.rowid IN (SELECT rowid FROM search_index WHERE content MATCH ${term})`);
-    }
+    const visible = sort.direction === 'asc' ? ids.slice(Math.max(0, end - limit), end)
+      : ids.slice(offset, offset + limit);
+    const rows = await transaction(tx => selectSnapshots(tx, inArray(sql`rowid`, visible), {
+      orderBy: [order(core_snapshot.bookmarked_at), order(sql`rowid`)],
+    }));
+    return { snapshots: rows.filter(snapshot => !isServerPage(snapshot.url, config)), hasMore: offset + limit < ids.length };
+  }
+  let where = searchFilter(query, ids);
+  // The date index finds a page of popular tags quickly, but looking
+  // for one old match would walk the entire history. Narrow rare tags
+  // with the existing content index, then still check exact membership.
+  if (!ids && query.tag && [...query.tag].length >= 3 && await countSnapshots({ tag: query.tag }) <= batchSize) {
+    const term = '"' + query.tag.replaceAll('"', '""') + '"';
+    where = and(where, sql`core_snapshot.rowid IN (SELECT rowid FROM search_index WHERE content MATCH ${term})`);
   }
   const rows = await transaction(tx => selectSnapshots(tx, where, {
     // Match the index's rowid tie order on both the page and the outer

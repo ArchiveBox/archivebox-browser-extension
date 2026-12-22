@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { CSSProperties, FocusEventHandler, KeyboardEventHandler, ReactNode } from 'react';
 import { snapshotTags } from '../lib/models';
 import './tags.css';
@@ -86,6 +86,7 @@ export function TagInputChip({
   commitOnSpace?: boolean;
 }) {
   const listboxId = useId();
+  const listbox = useRef<HTMLSpanElement>(null);
   const [matches, setMatches] = useState<{ value: string; excluded: string[]; tags: string[] }>();
   // Never commit a result for the previous input while SQLite is answering.
   const suggestions = matches?.value === value && matches.excluded === excludedTags ? matches.tags : [];
@@ -109,6 +110,28 @@ export function TagInputChip({
       document.getElementById(`${listboxId}-${selectedSuggestionIndex}`)?.scrollIntoView({ block: 'nearest' });
     }
   }, [listboxId, selectedSuggestionIndex]);
+
+  useLayoutEffect(() => {
+    const menu = listbox.current;
+    if (!menu || getComputedStyle(menu).position !== 'absolute') return;
+    // The last Library row may be right against the viewport edge. Flip
+    // above the chip when the list would open behind the phone keyboard
+    // or below the window, without scrolling the row the user is editing.
+    const viewport = window.visualViewport;
+    const position = () => {
+      const chip = menu.parentElement!.getBoundingClientRect();
+      const top = viewport?.offsetTop ?? 0;
+      const below = top + (viewport?.height ?? window.innerHeight) - chip.bottom;
+      menu.toggleAttribute('data-above', below < menu.offsetHeight + 4 && chip.top - top > below);
+    };
+    position();
+    window.addEventListener('resize', position);
+    viewport?.addEventListener('resize', position);
+    return () => {
+      window.removeEventListener('resize', position);
+      viewport?.removeEventListener('resize', position);
+    };
+  }, [showSuggestions, suggestions.length]);
 
   function commitTag(tag?: string) {
     const nextTag = (tag ?? (selectedSuggestionIndex >= 0 ? suggestions[selectedSuggestionIndex] : value) ?? '').trim();
@@ -154,7 +177,7 @@ export function TagInputChip({
         }}
       />
       {showSuggestions && (
-        <span className="archivebox-tag-autocomplete" id={listboxId} role="listbox">
+        <span ref={listbox} className="archivebox-tag-autocomplete" id={listboxId} role="listbox">
           {suggestions.map((tag, index) => (
             <button
               key={tag}

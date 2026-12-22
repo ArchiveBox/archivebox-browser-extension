@@ -202,6 +202,11 @@ button.archivebox-tag-chip {
   box-shadow: 0 12px 28px rgba(42, 24, 24, 0.22);
 }
 
+.archivebox-tag-autocomplete[data-above] {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
 .archivebox-tag-autocomplete button {
   appearance: none;
   display: flex;
