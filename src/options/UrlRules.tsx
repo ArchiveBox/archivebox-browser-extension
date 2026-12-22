@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { List, Plus, Regex, ShieldCheck, CircleCheck, X } from 'lucide-react';
+import { List, Regex, ShieldCheck, CircleCheck, X } from 'lucide-react';
 import { presetTitle, hashHostname, isHostHash, urlPresets, defaultExclusions, defaultInclusions, type UrlPreset } from '@/src/lib/urlPresets';
 import type { ConfigPatch } from '@/src/lib/types';
 import { t } from '@/src/lib/i18n';
-import { compileUrlRules, composeUrlRule, describeUrlRule, siteUrlPattern, urlRuleLines, type RuleMode } from '@/src/lib/siteRules';
+import { compileUrlRules, composeUrlRule, describeUrlRule, siteUrlPattern, urlRuleLines } from '@/src/lib/siteRules';
 
 const keys = Object.keys(urlPresets) as UrlPreset[];
 // Lead with categories people can add. Enabled sites are also visible as chips.
@@ -39,10 +39,6 @@ export function UrlRules({ name, value, selected, onChange }: {
   const allow = name === 'match_urls';
   const title = allow ? t('Sites to save') : t('Sites to skip');
   const Icon = allow ? CircleCheck : ShieldCheck;
-  const modes = {
-    domain: t('Exact domain'), subdomains: t('Domain + subdomains'),
-    path: t('Exact path'), descendants: t('Path + descendants'),
-  };
   const [search, setSearch] = useState('');
   const query = search.trim().toLowerCase();
   // Match a complete domain locally. A partial word like "face" should
@@ -52,8 +48,7 @@ export function UrlRules({ name, value, selected, onChange }: {
   const visible = (allow ? inclusionOrder : exclusionOrder).filter(key =>
     presetTitle(key).toLowerCase().includes(query) || routeExamples[key]?.includes(query) || hosts.get(key)!.some(matches));
   const [tab, setTab] = useState<'normal' | 'regex'>('normal');
-  const [entries, setEntries] = useState('');
-  const [mode, setMode] = useState<RuleMode>('domain');
+  const [draft, setDraft] = useState<string | null>(null);
   const [invalidEntry, setInvalidEntry] = useState('');
   const lines = urlRuleLines(value);
   const active = (allow ? keys : exclusionOrder).filter(key => selected.includes(key) || (legacy[key] && lines.includes(legacy[key])));
@@ -78,16 +73,31 @@ export function UrlRules({ name, value, selected, onChange }: {
     error = t(allow ? 'Error with match pattern: $1' : 'Error with exclude pattern: $1', (e as Error).message);
   }
 
-  function apply(replace: boolean) {
-    // Validate the whole paste before replacing any saved rules.
-    const rules = new Set(replace ? [] : lines);
-    for (const line of urlRuleLines(entries)) {
-      const pattern = composeUrlRule(line.trim(), mode);
-      if (!pattern) return setInvalidEntry(line);
+  // Only show reversible site patterns as plain text. Editing those lines
+  // must never erase a hand-written regex or an older preset selection.
+  const entries: string[] = [];
+  const expressions: string[] = [];
+  for (const line of custom) {
+    const rule = describeUrlRule(line);
+    if (!rule) expressions.push(line);
+    else entries.push((rule.mode === 'subdomains' ? '*.' : '') + rule.entry + (rule.mode === 'descendants' ? '/*' : ''));
+  }
+
+  function saveSites() {
+    if (draft === null) return;
+    // Commit the entire edit together on blur so a partially typed hostname
+    // never changes what the background worker is allowed to archive.
+    const rules = new Set(lines.filter(line => !custom.includes(line) || expressions.includes(line)));
+    for (const text of urlRuleLines(draft)) {
+      const line = text.trim().replace(/^https?:\/\//i, '');
+      const mode = line.startsWith('*.') ? 'subdomains' : line.endsWith('/*') ? 'descendants' : line.includes('/') ? 'path' : 'domain';
+      const pattern = mode === 'subdomains' && line.includes('/') ? null
+        : composeUrlRule(line.replace(/^\*\./, '').replace(/\/\*$/, ''), mode);
+      if (!pattern) return setInvalidEntry(text);
       rules.add(pattern);
     }
     edit([...rules].join('\n'));
-    setEntries('');
+    setDraft(null);
   }
 
   return <div className="config-url-rules" role="group" aria-labelledby={name + '-title'}>
@@ -112,39 +122,25 @@ export function UrlRules({ name, value, selected, onChange }: {
           </button>)}
         </div>
       </div>
-      {(active.length > 0 || (tab === 'normal' && custom.length > 0)) && <div className="rule-chips">
+      {(active.length > 0 || (tab === 'normal' && expressions.length > 0)) && <div className="rule-chips">
         {active.map(key => <button type="button" key={key} aria-label={t('Remove $1', presetTitle(key))}
           onClick={() => toggle(key, false)}>{presetTitle(key)}<X size={13} /></button>)}
-        {tab === 'normal' && custom.map((line, index) => {
-          const rule = describeUrlRule(line);
-          const label = line === '.*' ? t('All sites') : rule?.entry ?? line;
-          return <button key={index} type="button" title={line} aria-label={t('Remove $1', label)}
-            onClick={() => edit(lines.filter(item => item !== line).join('\n'))}>
-            <bdi dir="ltr">{label}</bdi>{rule && rule.mode !== 'domain' && <small>{modes[rule.mode]}</small>}<X size={13} />
-          </button>;
-        })}
+        {tab === 'normal' && expressions.map((line, index) => <button key={index} type="button" title={line}
+          aria-label={t('Remove $1', line)} onClick={() => edit(lines.filter(item => item !== line).join('\n'))}>
+          <bdi dir="ltr">{line === '.*' ? t('All sites') : t('Regex') + ' ' + (index + 1)}</bdi><X size={13} />
+        </button>)}
       </div>}
       <div role="tabpanel" hidden={tab !== 'normal'} id={name + '-normal'} aria-labelledby={name + '-normal-tab'}>
-        <textarea rows={2} dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={entries}
-          aria-label={t('Domains or URLs for $1', title)} placeholder={allow ? 'archivebox.io\nbbc.co.uk' : 'drive.google.com\nmyworkday.com'}
-          onChange={event => { setEntries(event.currentTarget.value); setInvalidEntry(''); }} />
-        <div className="config-rule-toolbar">
-          <span>{t('One site per line')}</span>
-          <select value={mode} aria-label={t('Match type for $1', title)} onChange={event => {
-            setMode(event.currentTarget.value as RuleMode);
-            setInvalidEntry('');
-          }}>
-            {Object.entries(modes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-          </select>
-          <button type="button" disabled={!entries.trim()} onClick={() => apply(false)}><Plus size={14} />{t('Add rules')}</button>
-          <button type="button" disabled={!entries.trim() || !lines.length} onClick={() => apply(true)}>{t('Replace rules')}</button>
-        </div>
+        <textarea rows={4} dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={draft ?? entries.join('\n')}
+          aria-label={t('Domains or URLs for $1', title)} placeholder={allow ? 'archivebox.io\n*.bbc.co.uk\ngithub.com/ArchiveBox/*' : 'drive.google.com\nmyworkday.com'}
+          onChange={event => { setDraft(event.currentTarget.value); setInvalidEntry(''); }} onBlur={saveSites} />
+        <p>{t('One site per line')}</p>
         {invalidEntry && <p role="alert">{t('Enter a domain or web address for $1', invalidEntry)}</p>}
       </div>
       <div role="tabpanel" hidden={tab !== 'regex'} id={name + '-regex'} aria-labelledby={name + '-regex-tab'}>
         <textarea rows={4} dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={value} aria-invalid={!!error}
           aria-label={allow ? t('Match URL regex') : t('Exclude URL regex')}
-          placeholder={allow ? '^https://arxiv\\.org/abs/' : '/private/'} onChange={event => edit(event.currentTarget.value)} />
+          placeholder={allow ? '^https://arxiv\\.org/abs/' : '/private/'} onChange={event => { setDraft(null); setInvalidEntry(''); edit(event.currentTarget.value); }} />
         <p>{t('One regex per line')}</p>
       </div>
       {error && <p role="alert">{error}</p>}

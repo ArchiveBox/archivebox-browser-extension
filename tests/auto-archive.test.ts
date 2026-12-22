@@ -98,12 +98,11 @@ test('automatic archiving combines domain and path rules, regex and presets acro
     const deny = page.getByRole('group', { name: 'Sites to skip' });
     const entries = allow.getByRole('textbox');
     await expect(allow.getByRole('tab', { name: 'Normal' })).toHaveAttribute('aria-selected', 'true');
+    await expect(allow.getByRole('button', { name: /Add rules|Replace rules/ })).toHaveCount(0);
     await entries.fill('news.ycombinator.com\nhttps://archive.org/details\nnews.ycombinator.com');
-    await allow.getByRole('button', { name: 'Add rules' }).click();
-    await expect(entries).toHaveValue('');
-    await allow.getByRole('combobox').selectOption('descendants');
-    await entries.fill('https://github.com/ArchiveBox');
-    await allow.getByRole('button', { name: 'Add rules' }).click();
+    await entries.blur();
+    await expect(entries).toHaveValue('news.ycombinator.com\narchive.org/details');
+    await entries.fill((await entries.inputValue()) + '\ngithub.com/ArchiveBox/*');
     await allow.getByRole('tab', { name: 'Normal' }).press('ArrowRight');
     const regex = page.getByLabel('Match URL regex', { exact: true });
     const lines = (await regex.inputValue()).split('\n');
@@ -125,16 +124,19 @@ test('automatic archiving combines domain and path rules, regex and presets acro
     await page.getByRole('button', { name: 'Submit Test' }).click();
     await expect(page.getByText('URL is excluded from auto-archiving')).toBeVisible();
     await allow.getByRole('tab', { name: 'Normal' }).click();
+    await expect(entries).toHaveValue('news.ycombinator.com\narchive.org/details\ngithub.com/ArchiveBox/*');
     await entries.fill('bad domain');
-    await allow.getByRole('button', { name: 'Replace rules' }).click();
+    await entries.blur();
     await expect(allow.getByRole('alert')).toContainText('bad domain');
-    await expect(allow.getByRole('button', { name: 'Remove news.ycombinator.com' })).toBeVisible();
-    await allow.getByRole('button', { name: 'Remove news.ycombinator.com' }).click();
-    await expect(allow.getByRole('button', { name: 'Remove news.ycombinator.com' })).toHaveCount(0);
-    await entries.fill('archivebox.io');
-    await allow.getByRole('button', { name: 'Replace rules' }).click();
     await allow.getByRole('tab', { name: 'Regex' }).click();
-    await expect(regex).toHaveValue(/^\^https\?.*archivebox\\\.io[^\n]*$/);
+    await expect(regex).toHaveValue('(?:/docs|/blog)$\n' + lines.join('\n'));
+    await allow.getByRole('tab', { name: 'Normal' }).click();
+    await entries.fill('archivebox.io');
+    await allow.getByRole('tab', { name: 'Regex' }).click();
+    await expect(regex).toHaveValue(/^\(\?:\/docs\|\/blog\)\$\n\^https\?.*archivebox\\\.io[^\n]*$/);
+    await waitForSavedSettings(page);
+    await page.reload();
+    await expect(allow.getByRole('textbox')).toHaveValue('archivebox.io');
   } finally { await harness.close(); }
 });
 
