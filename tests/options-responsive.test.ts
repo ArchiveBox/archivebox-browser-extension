@@ -21,6 +21,7 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
   const { context, id } = harness;
   try {
     const page = await context.newPage();
+    await page.setViewportSize({ width: 1280, height: 844 });
     await context.addCookies([{ name: 'layout', value: 'cookie-table', domain: 'responsive-layout.example.com', path: '/' }]);
     await page.goto(`chrome-extension://${id}/options.html`);
     // Wait for the real storage migration before adding layout records.
@@ -62,20 +63,46 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
     await expect(page.locator('.snapshot-screenshot-thumb')).toBeVisible();
     await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(1);
 
-    for (const width of [320, 375, 390, 430, 600, 601, 768, 900, 901, 1024, 1280]) {
+    for (const width of [320, 375, 390, 430, 600, 601, 720, 721, 768, 900, 901, 1024, 1280]) {
       await page.setViewportSize({ width, height: 844 });
-      await page.getByRole('navigation').getByRole('button', { name: 'Saved URLs', exact: true }).click();
+      const mobile = width <= 720;
+      const nav = page.getByRole('navigation');
+      await nav.getByRole('button', { name: mobile ? 'Library' : 'Saved URLs', exact: true }).click();
       await expectPageFits(page);
-      for (const button of await page.locator('.saved-url-toolbar .icon-button').all()) {
-        expect((await button.boundingBox())?.height).toBeLessThanOrEqual(40);
+      const toolbar = page.locator('.saved-url-toolbar');
+      const actions = toolbar.locator('.icon-button');
+      const search = (await toolbar.locator('.search-field').boundingBox())!;
+      const firstRow = page.locator('.saved-url-table tbody tr').first();
+      if (mobile) {
+        await expect(nav.getByRole('button')).toHaveText(['Library', 'Settings', 'Cookies', 'Bulk Import']);
+        await expect(actions).toHaveCount(0);
+        expect(search.y).toBeLessThan(58);
+        expect((await firstRow.boundingBox())!.y).toBeLessThan(104);
+        const filters = toolbar.getByRole('button', { name: 'Filters' });
+        await filters.click();
+        const panel = page.locator('.tags-panel');
+        await expect(panel).toBeInViewport({ ratio: 1 });
+        await expect(panel.locator('.saved-url-count')).toBeVisible();
+        await panel.getByRole('button', { name: /Date Added/ }).click();
+        await expect(panel.getByRole('button', { name: /Date Added/ })).toContainText('↑');
+        await panel.getByRole('button', { name: /Date Added/ }).click();
+        await panel.getByRole('checkbox', { name: 'Select all visible URLs' }).check();
+        await expect(panel).toBeHidden();
+        await expect(actions).toHaveCount(4);
+        const boxes = await actions.evaluateAll(buttons => buttons.map(button => button.getBoundingClientRect()));
+        expect(new Set(boxes.map(box => box.y)).size).toBe(1);
+        for (const box of boxes) expect(box.height).toBe(44);
+        await expect(actions.locator('span:visible')).toHaveCount(0);
+        expect((await firstRow.boundingBox())!.y).toBeLessThan(150);
+      } else {
+        for (const button of await actions.all()) expect((await button.boundingBox())!.height).toBeLessThanOrEqual(40);
+        const count = (await page.locator('.saved-url-count').boundingBox())!;
+        expect(count.y + count.height <= search.y + 1 || count.x + count.width <= search.x + 1).toBeTruthy();
+        const selectAll = (await page.locator('.saved-url-table thead input').boundingBox())!;
+        const selectRow = (await firstRow.getByRole('checkbox').boundingBox())!;
+        expect(Math.abs(selectAll.x - selectRow.x)).toBeLessThanOrEqual(2);
+        await page.locator('.saved-url-table thead input').check();
       }
-      const count = await page.locator('.saved-url-count').boundingBox();
-      const search = await page.locator('.saved-url-toolbar .search-field').boundingBox();
-      expect(count && search && (count.y + count.height <= search.y + 1 || count.x + count.width <= search.x + 1)).toBeTruthy();
-      const selectAll = await page.locator('.saved-url-table thead input').boundingBox();
-      const selectRow = await page.locator('.saved-url-table tbody input[type="checkbox"]').boundingBox();
-      expect(selectAll && selectRow && Math.abs(selectAll.x - selectRow.x)).toBeLessThanOrEqual(2);
-      await page.locator('.saved-url-table thead input').check();
       await page.getByRole('button', { name: 'Export', exact: true }).click();
       await expect(page.getByRole('menu')).toBeVisible();
       await expectPageFits(page);
@@ -97,6 +124,8 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
       await expectPageFits(page);
       await page.getByRole('button', { name: 'cancel', exact: true }).click();
       await expect(editor).toBeHidden();
+      await firstRow.getByRole('checkbox').uncheck();
+      if (mobile) await expect(actions).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(`saved-urls-${width}.png`), fullPage: true });
       if (width === 320 || width === 1280) {
         const viewerPromise = context.waitForEvent('page');
@@ -110,7 +139,8 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
       }
 
       for (const name of ['Configuration', 'Cookies', 'Bulk Import URLs']) {
-        await page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+        const label = mobile ? ({ Configuration: 'Settings', Cookies: 'Cookies', 'Bulk Import URLs': 'Bulk Import' }[name]) : name;
+        await nav.getByRole('button', { name: label, exact: true }).click();
         if (name === 'Cookies' && width === 320) {
           const originalProfileCount = await page.getByRole('tab').count();
           page.once('dialog', (dialog) => dialog.accept('Mobile archiving profile'));
@@ -202,7 +232,7 @@ test('bulk tag edits preserve individual tags and discard dismissed changes', as
     const page = await harness.context.newPage();
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto(`chrome-extension://${harness.id}/options.html`);
-    await expect(page.locator('.saved-url-count')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Library', exact: true })).toBeVisible();
     await seedSnapshots(page, ['mars', 'jupiter', 'saturn'].map(id => ({
       id, title: id, url: `https://science.nasa.gov/${id}/`, timestamp: new Date().toISOString(),
       tags: id === 'saturn' ? ['astronomy'] : ['reading', id], favIconUrl: null, depth: 0,
@@ -229,6 +259,9 @@ test('bulk tag edits preserve individual tags and discard dismissed changes', as
     await input.fill('nasa');
     await editor.getByRole('button', { name: 'Save Changes' }).click();
     await expect(editor).toBeHidden();
+    await expect(page.getByRole('status')).toContainText('Updated tags on 2 snapshots');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
+    await expect(page.getByRole('status')).toHaveCount(0);
     await page.reload();
     await expect(rows).toHaveCount(3);
     expect(Object.fromEntries((await readSnapshots(page)).map(({ id, tags }) => [id, tags]))).toEqual({

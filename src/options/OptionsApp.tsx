@@ -23,11 +23,14 @@ import {
   ExternalLink,
   FileInput,
   Pencil,
+  SlidersHorizontal,
+  Tags,
   Search,
   Settings2,
   Trash2,
   Upload,
   UserRoundCog,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import { Zip, ZipDeflate } from 'fflate';
@@ -114,7 +117,7 @@ type Selection = { all: false; ids: Set<string> } | { all: true; search: string;
 const noSelection: Selection = { all: false, ids: new Set() };
 const savedUrlPageSize = 100;
 type SortDirection = 'asc' | 'desc';
-type OptionTab = { id: Tab; label: string; Icon: LucideIcon };
+type OptionTab = { id: Tab; label: string; shortLabel?: string; Icon: LucideIcon };
 type LocalCaptureConfigKey = 'save_viewport_screenshots_locally' | 'save_screenshots_locally' | 'save_mhtml_locally' | 'save_singlefile_locally';
 type TabManagerPlusTab = {
   favIconUrl?: string;
@@ -803,6 +806,15 @@ export default function OptionsApp() {
 function OptionsMain() {
   const sectionFromHash = (): Tab => ({ Configuration: 'config', Personas: 'profiles', Import: 'import' } as Record<string, Tab>)[window.location.hash.slice(1)] || 'urls';
   const [tab, setTab] = useState<Tab>(sectionFromHash);
+  // Move the same controls into the phone dropdown so counts, sort order
+  // and selection stay in sync across rotation and split-screen resizing.
+  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 720px)').matches);
+  useEffect(() => {
+    const viewport = window.matchMedia('(max-width: 720px)');
+    const resize = () => setMobile(viewport.matches);
+    viewport.addEventListener('change', resize);
+    return () => viewport.removeEventListener('change', resize);
+  }, []);
   const menuParams = new URLSearchParams(window.location.search);
   const menuStatus = menuParams.get('menu_status') || '';
   const cookieSourceUrl = menuParams.get('cookie_url') || '';
@@ -843,6 +855,12 @@ function OptionsMain() {
   const [permissionsStatus, setPermissionsStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [requestingPermissions, setRequestingPermissions] = useState(false);
   const [savedUrlStatus, setSavedUrlStatus] = useState<Status>({ kind: 'idle', text: '' });
+  // Keep action feedback out of the phone toolbar. Errors stay until dismissed.
+  useEffect(() => {
+    if (!mobile || savedUrlStatus.kind !== 'success') return;
+    const timer = window.setTimeout(() => setSavedUrlStatus({ kind: 'idle', text: '' }), 4000);
+    return () => window.clearTimeout(timer);
+  }, [mobile, savedUrlStatus]);
   const [importStatus, setImportStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [cookieStatus, setCookieStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [cookieSyncStates, setCookieSyncStates] = useState<Record<string, CookieSyncState>>({});
@@ -876,6 +894,7 @@ function OptionsMain() {
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [savedUrlSortKey, setSavedUrlSortKey] = useState<SavedUrlSortKey>('date');
   const [savedUrlSortDirection, setSavedUrlSortDirection] = useState<SortDirection>('desc');
+  const filterButton = useRef<HTMLButtonElement>(null);
   const tagButton = useRef<HTMLButtonElement>(null);
   const tagPopover = useRef<HTMLFormElement>(null);
   const browserLanguage = (() => {
@@ -886,10 +905,10 @@ function OptionsMain() {
     }
   })();
   const optionTabs: OptionTab[] = [
-    { id: 'urls', label: t("Saved URLs"), Icon: Database },
-    { id: 'config', label: t("Configuration"), Icon: Settings2 },
+    { id: 'urls', label: t("Saved URLs"), shortLabel: t("Library"), Icon: Database },
+    { id: 'config', label: t("Configuration"), shortLabel: t("Settings"), Icon: Settings2 },
     { id: 'profiles', label: t("Cookies"), Icon: UserRoundCog },
-    { id: 'import', label: t("Bulk Import URLs"), Icon: FileInput },
+    { id: 'import', label: t("Bulk Import URLs"), shortLabel: t("Bulk Import"), Icon: FileInput },
   ];
 
   async function loadPersonas() {
@@ -1103,6 +1122,9 @@ function OptionsMain() {
   });
 
   const selectedCount = selection.all ? Math.max(0, matchingCount - selection.except.size) : selection.ids.size;
+  useEffect(() => {
+    if (!selectedCount || tab !== 'urls') setExportMenuOpen(false);
+  }, [selectedCount, tab]);
   const allMatchingSelected = selection.all && selection.except.size === 0 && matchingCount > 0;
   function isSelected(id: string) {
     return selection.all ? !selection.except.has(id) : selection.ids.has(id);
@@ -2091,7 +2113,7 @@ function OptionsMain() {
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
     };
-  }, [editingTags]);
+  }, [editingTags, mobile]);
 
   useEffect(() => {
     if (!editingTags) return;
@@ -2221,6 +2243,22 @@ function OptionsMain() {
     }
   }
 
+  const counts = <span className="saved-url-count">{t("$1 visible / $2 saved · $3 selected", matchingCount, savedCount, selectedCount)}</span>;
+  const selectAllLabel = allMatchingSelected ? t("Deselect all visible URLs") : t("Select all visible URLs");
+  const selectAll = (
+    <input type="checkbox" aria-label={selectAllLabel} checked={allMatchingSelected} disabled={!matchingCount}
+      onChange={event => {
+        setSelection(event.currentTarget.checked ? { all: true, search: searchText, except: new Set() } : noSelection);
+        event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+      }} />
+  );
+  const sortButton = (key: SavedUrlSortKey) => (
+    <button className="sort-header" onClick={() => updateSavedUrlSort(key)}>
+      <span>{key === 'date' ? t("Date Added") : t("URL")}</span>
+      <b>{savedUrlSortIndicator(key)}</b>
+    </button>
+  );
+
   return (
     <main className="app" aria-busy={pendingSaves > 0}>
       {menuStatus && <p role="status" className="status status-idle">{menuStatus}</p>}
@@ -2234,10 +2272,11 @@ function OptionsMain() {
           </div>
         </div>
         <nav className="tabs" aria-label={t("Options sections")}>
-          {optionTabs.map(({ id, label, Icon }) => (
-            <button key={id} className={tab === id ? 'active' : ''} onClick={() => setTab(id)}>
-              <Icon aria-hidden="true" size={14} />
-              <span>{label}</span>
+          {optionTabs.map(({ id, label, shortLabel, Icon }) => (
+            <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined}
+              title={label} onClick={() => setTab(id)}>
+              {!mobile && <Icon aria-hidden="true" size={14} />}
+              <span>{mobile && shortLabel ? shortLabel : label}</span>
             </button>
           ))}
         </nav>
@@ -2247,51 +2286,66 @@ function OptionsMain() {
         <section className="layout">
           <div className="panel wide">
             <div className="toolbar saved-url-toolbar">
-              <span className="saved-url-count">{t("$1 visible / $2 saved · $3 selected", matchingCount, savedCount, selectedCount)}</span>
+              {!mobile && counts}
               <label className="search-field">
                 <Search size={14} aria-hidden="true" />
-                <input value={filterText} onChange={(event) => updateSavedUrlFilter(event.currentTarget.value)} placeholder={t("Search by URL, title, or tags")} />
+                <input type="search" aria-label={t("Search by URL, title, or tags")} value={filterText} onChange={(event) => updateSavedUrlFilter(event.currentTarget.value)} placeholder={t("Search by URL, title, or tags")} />
               </label>
-              <button className="icon-button" ref={tagButton} disabled={!selectedCount || savingTags}
-                popoverTarget="edit-tags" aria-haspopup="dialog" aria-expanded={editingTags}
-                onClick={() => setExportMenuOpen(false)}>
-                <Pencil size={14} aria-hidden="true" />
-                <span>{t("Tags")}</span>
-                <ChevronDown size={13} aria-hidden="true" />
-              </button>
-              <div className="export-menu">
-                <button
-                  className="icon-button"
-                  disabled={!selectedCount}
-                  onClick={() => setExportMenuOpen((open) => !open)}
-                  aria-expanded={exportMenuOpen}
-                  aria-haspopup="menu"
-                >
-                  <Download size={14} aria-hidden="true" />
-                  <span>{t("Export")}</span>
-                  <ChevronDown size={13} aria-hidden="true" />
+              {mobile && (
+                <button ref={filterButton} className="filter-button" popoverTarget="saved-url-filters"
+                  title={t("Filters")} aria-label={t("Filters")} onClick={() => setExportMenuOpen(false)}>
+                  <SlidersHorizontal size={18} aria-hidden="true" />
                 </button>
-                {exportMenuOpen && selectedCount > 0 && (
-                  <div className="export-menu__items" role="menu">
-                    <button onClick={() => exportSelectedSnapshots('csv')} role="menuitem">{t("CSV")}</button>
-                    <button onClick={() => exportSelectedSnapshots('json')} role="menuitem">{t("JSON")}</button>
-                    <button onClick={exportSelectedScreenshots} role="menuitem">{t("PNG")}</button>
-                    <button onClick={exportSelectedMhtml} role="menuitem">{t("MHTML")}</button>
-                    <button onClick={exportSelectedSingleFile} role="menuitem">{t("SingleFile HTML")}</button>
-                    <button onClick={exportSelectedZip} role="menuitem">{t("ZIP")}</button>
-                  </div>
-                )}
-              </div>
-              <button disabled={!selectedCount} onClick={deleteSelectedSnapshots} className="icon-button">
-                <Trash2 size={14} aria-hidden="true" />
-                <span>{t("Delete")}</span>
-              </button>
-              <button className="icon-button" disabled={!selectedCount} onClick={syncSelected}>
-                <Upload size={14} aria-hidden="true" />
-                <span>{t("Sync")}</span>
-              </button>
-              <StatusBadge status={savedUrlStatus} />
+              )}
+              {(!mobile || selectedCount > 0) && <>
+                <button className="icon-button" ref={tagButton} title={t("Tags")} aria-label={t("Tags")} disabled={!selectedCount || savingTags}
+                  popoverTarget="edit-tags" aria-haspopup="dialog" aria-expanded={editingTags}
+                  onClick={() => setExportMenuOpen(false)}>
+                  {mobile ? <Tags aria-hidden="true" /> : <Pencil size={14} aria-hidden="true" />}
+                  <span>{t("Tags")}</span>
+                  {!mobile && <ChevronDown size={13} aria-hidden="true" />}
+                </button>
+                <div className="export-menu">
+                  <button
+                    className="icon-button"
+                    title={t("Export")} aria-label={t("Export")}
+                    disabled={!selectedCount}
+                    onClick={() => setExportMenuOpen((open) => !open)}
+                    aria-expanded={exportMenuOpen}
+                    aria-haspopup="menu"
+                  >
+                    <Download size={14} aria-hidden="true" />
+                    <span>{t("Export")}</span>
+                    {!mobile && <ChevronDown size={13} aria-hidden="true" />}
+                  </button>
+                  {exportMenuOpen && selectedCount > 0 && (
+                    <div className="export-menu__items" role="menu">
+                      <button onClick={() => exportSelectedSnapshots('csv')} role="menuitem">{t("CSV")}</button>
+                      <button onClick={() => exportSelectedSnapshots('json')} role="menuitem">{t("JSON")}</button>
+                      <button onClick={exportSelectedScreenshots} role="menuitem">{t("PNG")}</button>
+                      <button onClick={exportSelectedMhtml} role="menuitem">{t("MHTML")}</button>
+                      <button onClick={exportSelectedSingleFile} role="menuitem">{t("SingleFile HTML")}</button>
+                      <button onClick={exportSelectedZip} role="menuitem">{t("ZIP")}</button>
+                    </div>
+                  )}
+                </div>
+                <button title={t("Delete")} aria-label={t("Delete")} disabled={!selectedCount} onClick={deleteSelectedSnapshots} className="icon-button">
+                  <Trash2 size={14} aria-hidden="true" />
+                  <span>{t("Delete")}</span>
+                </button>
+                <button className="icon-button" title={t("Sync")} aria-label={t("Sync")} disabled={!selectedCount} onClick={syncSelected}>
+                  <Upload size={14} aria-hidden="true" />
+                  <span>{t("Sync")}</span>
+                </button>
+              </>}
+              {!mobile && <StatusBadge status={savedUrlStatus} />}
             </div>
+            {mobile && savedUrlStatus.text && (
+              <div className={`saved-url-feedback status ${savedUrlStatus.kind}`} role="status">
+                {savedUrlStatus.text}
+                <button aria-label={t("Close")} onClick={() => setSavedUrlStatus({ kind: 'idle', text: '' })}><X size={16} /></button>
+              </div>
+            )}
             <form id="edit-tags" className="tag-editor" ref={tagPopover} popover="auto" role="dialog" aria-label={t("Edit Tags")}
               onToggle={event => {
                 setEditingTags(event.newState === 'open');
@@ -2323,34 +2377,19 @@ function OptionsMain() {
             </form>
             <div className="saved-url-table-wrap">
               <table className={hasSavedScreenshots ? 'saved-url-table saved-url-table--with-screenshots' : 'saved-url-table'}>
-                <thead>
+                {!mobile && <thead>
                   <tr>
-                    <th className="saved-url-table__check">
-                      <input
-                        type="checkbox"
-                        aria-label={allMatchingSelected ? t("Deselect all visible URLs") : t("Select all visible URLs")}
-                        checked={allMatchingSelected}
-                        disabled={matchingCount === 0}
-                        onChange={(event) => setSelection(event.currentTarget.checked
-                          ? { all: true, search: searchText, except: new Set() } : noSelection)}
-                      />
-                    </th>
+                    <th className="saved-url-table__check">{selectAll}</th>
                     <th aria-sort={savedUrlSortKey === 'date' ? (savedUrlSortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button className="sort-header" onClick={() => updateSavedUrlSort('date')}>
-                        <span>{t("Date Added")}</span>
-                        <b>{savedUrlSortIndicator('date')}</b>
-                      </button>
+                      {sortButton('date')}
                     </th>
                     <th aria-sort={savedUrlSortKey === 'title' ? (savedUrlSortDirection === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                      <button className="sort-header" onClick={() => updateSavedUrlSort('title')}>
-                        <span>{t("URL")}</span>
-                        <b>{savedUrlSortIndicator('title')}</b>
-                      </button>
+                      {sortButton('title')}
                     </th>
                     <th>{t("Tags")}</th>
                     <th>{t("Status")}</th>
                   </tr>
-                </thead>
+                </thead>}
                 <tbody>
                   {snapshots.map((snapshot) => {
                     const syncStatus = snapshotSyncStatus(snapshot, server_id, syncStatuses[snapshot.id]);
@@ -2423,13 +2462,27 @@ function OptionsMain() {
               {snapshots.length === 0 && <EmptyState title={t("No saved URLs match this view")} detail={t("Save a page with the toolbar button or import URLs from browser history/bookmarks.")} />}
             </div>
           </div>
-          <aside className="panel tags-panel">
+          <aside id="saved-url-filters" className="panel tags-panel" popover={mobile ? 'auto' : undefined}
+            onBeforeToggle={event => {
+              const button = filterButton.current;
+              if (event.newState === 'open' && button) {
+                event.currentTarget.style.top = `${window.scrollY + button.getBoundingClientRect().bottom + 6}px`;
+              }
+            }}>
+            {mobile && <>
+              {counts}
+              <label>{selectAll}{selectAllLabel}</label>
+              <div className="saved-url-sort">{sortButton('date')}{sortButton('title')}</div>
+            </>}
             <h2>{t("Tags")}</h2>
             {tagCounts.slice(0, tagLimit).map(([tag, count]) => (
               <button
                 key={tag}
                 className={filterText.toLowerCase() === tag.toLowerCase() ? 'active' : ''}
-                onClick={() => updateSavedUrlFilter(filterText.toLowerCase() === tag.toLowerCase() ? '' : tag)}
+                onClick={event => {
+                  updateSavedUrlFilter(filterText.toLowerCase() === tag.toLowerCase() ? '' : tag);
+                  event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
+                }}
               >
                 <span>{tag}</span>
                 <b>{count}</b>

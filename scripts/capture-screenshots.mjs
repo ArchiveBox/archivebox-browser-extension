@@ -76,7 +76,7 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
   // Capturing a background tab can stall Chromium's compositor on Linux.
   await page.bringToFront();
   await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
-  const viewportOnly = id === 'edit-tags' || id === 'export-menu';
+  const viewportOnly = ['saved-urls', 'edit-tags', 'export-menu'].includes(id);
   const popupScreen = id.startsWith('popup') ? await page.context().newCDPSession(page) : null;
   for (const size of sizes) {
     await page.setViewportSize({ width: size.width, height: size.height });
@@ -94,7 +94,7 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
       }));
       await page.screenshot({ path: path.join(staging, file), clip, animations: 'disabled' });
     } else {
-      // Popovers belong to the visible viewport, even with many rows below it.
+      // Keep the library at the same scale with or without a selection or popover.
       await page.screenshot({ path: path.join(staging, file), fullPage: !viewportOnly, animations: 'disabled' });
     }
     const png = await readFile(path.join(staging, file));
@@ -122,7 +122,8 @@ try {
   const article = await context.newPage();
   await article.setViewportSize(sizes[0]);
   for (let index = 0; index < titles.length; index++) await article.goto(`${base}/reading/${index}`);
-  const nav = name => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+  // Phone tabs use shorter labels, with the full section name in the title.
+  const nav = name => page.getByRole('navigation').getByTitle(name, { exact: true }).click();
   await nav('Bulk Import URLs');
   await page.getByRole('button', { name: 'Load Browser Bookmarks', exact: true }).click();
   await expect(page.locator('.data-table tbody tr')).toHaveCount(bookmarks.length);
@@ -133,7 +134,8 @@ try {
   await nav('Saved URLs');
   await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(bookmarks.length);
   await capture(page, 'saved-urls', 'Saved URLs', 'src/options/OptionsApp.tsx');
-  await page.locator('.saved-url-table thead input').check();
+  await page.getByRole('button', { name: 'Filters', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'Select all visible URLs' }).check();
   await page.getByRole('button', { name: 'Export', exact: true }).click();
   await expect(page.getByRole('menu')).toBeVisible();
   await capture(page, 'export-menu', 'Export saved URLs and captures', 'src/options/OptionsApp.tsx');
@@ -210,7 +212,9 @@ try {
   await capture(screenshotViewer, 'screenshot-viewer', 'View a saved screenshot', 'src/options/OptionsApp.tsx');
   await screenshotViewer.close();
   await nav('Saved URLs');
-  await page.locator('.saved-url-table thead input').uncheck();
+  // Reloading to verify cookies cleared the library selection.
+  await expect(page.locator('.saved-url-table tbody tr').first()).toBeVisible();
+  await expect(page.locator('.saved-url-table tbody :checked')).toHaveCount(0);
   await capture(page, 'saved-urls', 'Saved URLs', 'src/options/OptionsApp.tsx');
   await popup.close();
   await withArchiveBox(async archivebox => {
