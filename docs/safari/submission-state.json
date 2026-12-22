@@ -1,24 +1,24 @@
 {
-  "checkedAt": "2026-09-19T08:24:39.713Z",
-  "status": "prepare-for-submission",
-  "appId": "6769185501",
+  "checkedAt": "2026-12-22T01:42:14Z",
+  "status": "rejected",
+  "version": "1.13.126",
   "locales": [
     "en-US",
     "es-ES",
-    "zh-Hans"
+    "zh-Hans",
+    "fr-FR",
+    "de-DE",
+    "ru",
+    "ar-SA"
   ],
+  "appId": "6769185501",
   "platforms": [
     "macOS",
     "iOS"
   ],
+  "nativeGallery": "Five Mac, eight iPhone and seven iPad screenshots on en-US, inherited by the other six languages.",
+  "nativeReleaseRun": "https://github.com/ArchiveBox/ios-archivebox/actions/runs/50946744694",
   "pending": [
-    "Select a processed build for each version.",
-    "Complete reviewer contact email and phone.",
-    "Supply iPhone and iPad App Store screenshots."
-  ],
-  "nativeLanguageCommit": "0730ffc894ba614ea35ce879011e4df159cd9b63",
-  "nativeReleaseRun": "https://github.com/ArchiveBox/ios-archivebox/actions/runs/35428024006",
-  "nativeGallery": "No complete generated native gallery published at https://app.archivebox.io/screenshots/; existing native screenshots retained.",
-  "nativeReleaseVersion": "1.0.50",
-  "nativeReleaseStatus": "Builds uploaded; workflow timed out waiting one hour for Apple macOS processing."
+    "Both versions were already rejected. Only the listing metadata was updated."
+  ]
 }

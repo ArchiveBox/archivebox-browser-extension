@@ -13,10 +13,17 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, 
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
   for (const store of ['chrome', 'edge', 'firefox']) {
-    const { screenshots } = JSON.parse(await readFile(`docs/${store}/listing.json`));
+    const { screenshots, locales, storeLocales } = JSON.parse(await readFile(`docs/${store}/listing.json`));
     assert.equal(screenshots.length, 5);
     const dir = path.join(output, store);
     await mkdir(dir, { recursive: true });
+    // The Chromium dashboards keep one set of images across languages.
+    // Bundle the exact text with those images for future dashboard edits.
+    if (store !== 'firefox') {
+      for (const [locale, code] of Object.entries(storeLocales)) {
+        await writeFile(path.join(dir, `description.${code}.txt`), locales[locale].description);
+      }
+    }
     for (const [position, entry] of screenshots.entries()) {
       const id = entry.feature ?? entry;
       const image = desktop.get(id);

@@ -1,18 +1,24 @@
 {
-  "checkedAt": "2026-09-19T08:25:06.002Z",
+  "checkedAt": "2026-12-22T01:42:14Z",
   "status": "public",
-  "url": "https://addons.mozilla.org/en-US/firefox/addon/archivebox-exporter/",
+  "version": "3.3.35",
   "locales": [
     "en-US",
     "es-ES",
-    "zh-CN"
+    "zh-CN",
+    "fr",
+    "de",
+    "ru"
   ],
+  "url": "https://addons.mozilla.org/en-US/firefox/addon/archivebox-exporter/",
   "newPreviewIds": [
-    410586,
-    410587,
-    410588,
-    410616,
-    410617
+    490117,
+    490118,
+    486616,
+    490119,
+    490120
   ],
-  "pending": []
+  "pending": [
+    "AMO rejects ar. Arabic is included in the default description and screenshot captions."
+  ]
 }

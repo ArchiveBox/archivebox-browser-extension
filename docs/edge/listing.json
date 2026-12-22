@@ -78,7 +78,7 @@
     },
     "websites": "Connect to the ArchiveBox server and websites you approve; automatic archiving needs access to pages matching your rules."
   },
-  "reviewerNotes": "Save and manage local URLs without an account. To test server archiving, configure an ArchiveBox server URL and API key. Optional cookies and browser settings go only to the server the user configures. Setup: https://extension.archivebox.io/",
+  "reviewerNotes": "Save and manage local URLs without an account. To test server archiving, configure an ArchiveBox server URL and API key. Optional cookies and browser settings go only to the server the user configures. Setup: https://extension.archivebox.io/\n\nOpen a public web page, click the ArchiveBox toolbar button and save the current URL. Open Saved URLs to search, tag, or export it. To check the translation, change the Edge display language and restart Edge. The extension supports Arabic, English, French, German, Russian, Simplified Chinese and Spanish.",
   "screenshots": [
     "popup",
     "saved-urls",

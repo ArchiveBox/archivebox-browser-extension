@@ -288,10 +288,14 @@ jobs:
           path: .output
       - name: Verify tested package hashes
         run: sha256sum --check .output/store-package-sha256.txt
+      - name: Load Chrome publishing settings from the workflow revision
+        run: |
+          git fetch origin "$GITHUB_SHA"
+          git restore --source="$GITHUB_SHA" -- scripts/submit-chrome.mjs
       - name: Submit Chrome package
         id: submit
         continue-on-error: true
-        run: pnpm submit:chrome ${{ inputs.draft && '--chrome-skip-submit-review' || '' }}
+        run: node scripts/submit-chrome.mjs ${{ inputs.draft && '--chrome-skip-submit-review' || '' }}
         env:
           CHROME_CLIENT_ID: ${{ secrets.CHROME_CLIENT_ID }}
           CHROME_CLIENT_SECRET: ${{ secrets.CHROME_CLIENT_SECRET }}
@@ -427,11 +431,20 @@ jobs:
           path: .output
       - name: Verify tested package hashes
         run: sha256sum --check .output/store-package-sha256.txt
+      - name: Load Edge publishing settings from the workflow revision
+        run: |
+          git fetch origin "$GITHUB_SHA"
+          git restore --source="$GITHUB_SHA" -- scripts/submit-edge.mjs docs/edge/listing.json
       - name: Submit Edge package
         id: submit
         continue-on-error: true
-        run: pnpm submit:edge ${{ inputs.draft && '--edge-skip-submit-review' || '' }}
+        run: |
+          pnpm submit:edge --edge-skip-submit-review
+          if [[ "$DRAFT" != true ]]; then
+            node scripts/submit-edge.mjs
+          fi
         env:
+          DRAFT: ${{ inputs.draft }}
           EDGE_PRODUCT_ID: ${{ secrets.EDGE_PRODUCT_ID }}
           EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
           EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}

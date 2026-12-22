@@ -1,10 +1,16 @@
 {
-  "checkedAt": "2026-09-19T07:04:30.050Z",
-  "status": "prepared-locally",
-  "blocker": "Publisher dashboard navigation rejected by browser URL security policy.",
+  "checkedAt": "2026-12-22T01:42:14Z",
+  "status": "pending-review",
+  "version": "3.3.35",
   "locales": [
     "en",
     "es",
-    "zh_CN"
-  ]
+    "zh_CN",
+    "fr",
+    "de",
+    "ru",
+    "ar"
+  ],
+  "descriptionsSaved": true,
+  "screenshots": "Five global screenshots, no language overrides."
 }

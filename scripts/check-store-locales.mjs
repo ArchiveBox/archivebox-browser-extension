@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 const read = path => readFileSync(path, 'utf8').trim();
 const locales = readdirSync('locales').filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)).sort();
 assert.deepEqual(locales, ['ar', 'de', 'en', 'es', 'fr', 'ru', 'zh_CN']);
+const messageKeys = Object.keys(JSON.parse(read('locales/en.json'))).sort();
 const { version } = JSON.parse(read('package.json'));
 for (const browser of process.argv.slice(2)) {
   const zip = `.output/archivebox-browser-extension-${version}-${browser}.zip`;
@@ -17,7 +18,9 @@ for (const browser of process.argv.slice(2)) {
   assert.equal(manifest.description, '__MSG_extensionDescription__');
   for (const locale of locales) {
     const messages = extract(`_locales/${locale}/messages.json`);
-    for (const [key, value] of Object.entries(JSON.parse(read(`locales/${locale}.json`)))) {
+    const source = JSON.parse(read(`locales/${locale}.json`));
+    assert.deepEqual(Object.keys(source).sort(), messageKeys);
+    for (const [key, value] of Object.entries(source)) {
       assert.ok(value.trim());
       assert.equal(messages[key].message, value, `${browser} ${locale} ${key}`);
     }
@@ -31,7 +34,9 @@ for (const store of ['shared', 'chrome', 'edge', 'firefox', 'safari']) {
     assert.deepEqual(Object.keys(listing.storeLocales).sort(), locales);
     assert.equal(new Set(Object.values(listing.storeLocales)).size, locales.length);
   }
-  if (listing.screenshots) {
+  if (store === 'edge') assert.ok(listing.reviewerNotes.trim() && listing.reviewerNotes.length < 2000);
+  if (['chrome', 'edge', 'firefox'].includes(store)) {
+    assert.equal(listing.screenshots.length, 5);
     assert.equal(new Set(listing.screenshots.map(row => row.feature ?? row)).size, 5);
     if (store === 'firefox') {
       for (const { caption } of listing.screenshots) {
