@@ -381,7 +381,10 @@ export async function listSnapshots(query: SnapshotQuery, sort: SnapshotSort, pa
     }
   }
   const rows = await transaction(tx => selectSnapshots(tx, where, {
-    orderBy: [sort.key === 'title' ? order(sql`${core_snapshot.title} COLLATE NOCASE`) : order(core_snapshot.bookmarked_at)],
+    // Match the index's rowid tie order on both the page and the outer
+    // lookup. Otherwise a shared import timestamp can move the extra row
+    // used for hasMore into this page, dropping a URL at the boundary.
+    orderBy: [sort.key === 'title' ? order(sql`${core_snapshot.title} COLLATE NOCASE`) : order(core_snapshot.bookmarked_at), order(sql`rowid`)],
     limit: page.limit + 1, offset,
   }));
   return { snapshots: rows.slice(0, page.limit).filter(snapshot => !isServerPage(snapshot.url, config)), hasMore: rows.length > page.limit };
@@ -543,7 +546,7 @@ async function readDomains(): Promise<Map<string, DomainGroup>> {
   // Walk the date index once so a click can read just one page, even
   // when the domain contains almost the entire library.
   const ordered = orm.select({ id: sql<number>`rowid`.as('id') }).from(core_snapshot)
-    .orderBy(desc(core_snapshot.bookmarked_at)).as('ordered');
+    .orderBy(desc(core_snapshot.bookmarked_at), desc(sql`rowid`)).as('ordered');
   const [dates] = await orm.select({ ids: sql<string | null>`group_concat(id)` }).from(ordered);
   let rank = 0;
   for (const id of dates?.ids?.split(',') || []) {

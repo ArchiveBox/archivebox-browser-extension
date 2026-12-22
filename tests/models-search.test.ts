@@ -255,6 +255,19 @@ test('Domains groups hosts and filters exact subdomains across Library views', a
     await expect(roots.first().locator('b')).toHaveText('5');
     await expect(rows).toHaveCount(5);
     await expect(rows.first()).toContainText('Moon');
+    // Bookmark imports can share one timestamp across page boundaries.
+    // The next page must continue after the last displayed row, even on ties.
+    const planets = ['mercury', 'venus', 'jupiter', 'saturn', 'uranus', 'neptune'];
+    await seedSnapshots(other, planets.map(name => ({
+      id: name, title: name, timestamp: '2026-03-01T00:00:00Z',
+      url: `https://science.nasa.gov/${name}/`, tags: [],
+    })));
+    await expect(roots.first().locator('b')).toHaveText('11');
+    await names.first().click();
+    await expect(rows).toHaveCount(urls.length + 7);
+    await names.first().click();
+    await expect(rows).toHaveCount(11);
+    await expect(rows.locator('.saved-url-title-row strong')).toHaveText([...planets.reverse(), 'Moon', urls[8]!, urls[2]!, urls[1]!, urls[0]!]);
   } finally {
     await harness.close();
   }

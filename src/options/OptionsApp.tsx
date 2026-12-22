@@ -1144,10 +1144,15 @@ function OptionsMain() {
   // a highlighted row added on top): the offset of the next page.
   const queriedRows = useRef(0);
   const latestSnapshotLoad = useRef(0);
+  const loadingMore = useRef(false);
   // Sidebar clicks change the match count, never the library total.
   const totalCount = useRef<Promise<number> | null>(null);
   const loadSnapshotWindow = useCallback(async (limit: number) => {
     const request = ++latestSnapshotLoad.current;
+    // The previous filter's Load more button can still be in view while
+    // this query starts. Its offset is meaningless until the first page lands.
+    queriedRows.current = 0;
+    loadingMore.current = false;
     const total = totalCount.current ??= countSnapshots();
     const [{ snapshots: rows, hasMore }, matching, saved] = await Promise.all([
       listSnapshots(query, savedUrlSort, { offset: 0, limit }), query.search.trim() || query.tag || query.domain ? countSnapshots(query) : total, total,
@@ -1164,10 +1169,10 @@ function OptionsMain() {
     if (!saved) tagPopover.current?.hidePopover();
   }, [query, savedUrlSort, highlightedSnapshotId]);
   useEffect(() => {
-    // A filtered result can span widely separated IndexedDB pages. Fetch
-    // the viewport first and let the existing scroll loader page the rest.
-    const viewportRows = Math.ceil(window.innerHeight / 60);
-    void loadSnapshotWindow(query.tag || query.domain ? Math.min(savedUrlPageSize, viewportRows) : savedUrlPageSize);
+    // Sparse hosts and tags need separate IndexedDB reads for each row's
+    // captures and receipts. Show a few complete rows immediately, then
+    // let the visible Load more button fill the rest of the viewport.
+    void loadSnapshotWindow(query.tag || query.domain ? 4 : savedUrlPageSize);
   }, [loadSnapshotWindow, query]);
   const hasLibrary = tab === 'urls' && savedCount > 0 && !filtersInMenu;
   useEffect(() => {
@@ -1221,20 +1226,23 @@ function OptionsMain() {
     const ids = new Set(snapshots.map((snapshot) => snapshot.id));
     setInlineTagEditor((current) => current && ids.has(current.snapshot_id) ? current : null);
   }, [snapshots]);
-  const loadingMore = useRef(false);
   async function loadMoreSnapshots() {
-    if (loadingMore.current) return;
+    const offset = queriedRows.current;
+    if (!offset || loadingMore.current) return;
+    const request = latestSnapshotLoad.current;
     loadingMore.current = true;
     try {
-      const request = latestSnapshotLoad.current;
-      const offset = queriedRows.current;
-      const { snapshots: rows, hasMore } = await listSnapshots(query, savedUrlSort, { offset, limit: savedUrlPageSize });
+      // Keep the second read short so rapid clicks can switch filters
+      // without waiting for an entire page of offscreen results.
+      const limit = offset < savedUrlPageSize && (query.tag || query.domain)
+        ? Math.min(savedUrlPageSize, Math.ceil(window.innerHeight / 60)) : savedUrlPageSize;
+      const { snapshots: rows, hasMore } = await listSnapshots(query, savedUrlSort, { offset, limit });
       if (request !== latestSnapshotLoad.current) return;
-      queriedRows.current = offset + savedUrlPageSize;
+      queriedRows.current = offset + limit;
       setHasMoreSnapshots(hasMore);
       setSnapshotsState((current) => [...current, ...rows.filter((row) => !current.some((item) => item.id === row.id))]);
     } finally {
-      loadingMore.current = false;
+      if (request === latestSnapshotLoad.current) loadingMore.current = false;
     }
   }
   const loadMoreRef = useRef<HTMLButtonElement>(null);
