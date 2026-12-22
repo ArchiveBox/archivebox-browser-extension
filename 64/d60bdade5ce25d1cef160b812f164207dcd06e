@@ -1,0 +1,29 @@
+src/lib/urlPresetDomains.ts
+  s_f67a35cccee7ec::t_581b7a44c31fc7 668-770
+src/lib/urlPresets.ts
+  s_f67a35cccee7ec::t_749708a96e1329 1-11,16-18,20,31,341,422-423,438-449
+src/options/UrlRules.tsx
+  s_f67a35cccee7ec::t_38064835eb773e 2-3,31-47,63-66,68,175-182,185
+src/options/options.css
+  s_f67a35cccee7ec::t_d0cd03078fc7ec 2163,2211-2221
+tests/action-menu-rules.test.ts
+  s_f67a35cccee7ec::t_39cda82c4a9e76 157-169
+tests/auto-archive.test.ts
+  s_f67a35cccee7ec::t_064a2135eb6738 227-265
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "64d60bdade5ce25d1cef160b812f164207dcd06e",
+  "prompts": {},
+  "sessions": {
+    "s_f67a35cccee7ec": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29c2c-0296-7c21-be8f-7ff9c027ef37",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
