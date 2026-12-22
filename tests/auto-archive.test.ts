@@ -17,7 +17,7 @@ test('automatic archiving obeys changed URL patterns and the off switch', async 
   try {
     const options = await harness.context.newPage();
     await options.goto(`chrome-extension://${harness.id}/options.html`);
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await options.getByLabel('Save viewport screenshots locally', { exact: true }).uncheck();
     await options.getByLabel('Save MHTML snapshots locally', { exact: true }).uncheck();
     const showRegex = async () => {
@@ -47,7 +47,7 @@ test('automatic archiving obeys changed URL patterns and the off switch', async 
       await exclude.fill('');
       await exclude.pressSequentially(pattern);
       await options.reload();
-      await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+      await options.getByRole('button', { name: 'Settings', exact: true }).click();
       await showRegex();
       await expect(exclude).toHaveValue(pattern);
       await visit('excluded');

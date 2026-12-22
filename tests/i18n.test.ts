@@ -41,7 +41,7 @@ test('language changes persist across options, setup and right-to-left layouts',
     const other = await harness.context.newPage();
     await other.setViewportSize({ width: 320, height: 800 });
     await other.goto(options + '#Configuration');
-    await other.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await other.getByRole('button', { name: 'Personas', exact: true }).click();
     await expect(other.locator('.persona-sync-bar')).toBeVisible();
     const language = page.getByRole('combobox', { name: 'Language', exact: true });
     await expect(language.locator('option[value="ar"]')).toHaveCount(1);

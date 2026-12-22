@@ -24,7 +24,7 @@ function DeliveryPile({ items, serverName }: { items: DeliveryItem[]; serverName
   const uploaded = items.every(item => item.state === 'uploaded');
   const uncertain = items.some(item => ['failed', 'unknown', 'remote'].includes(item.state))
     || (items.some(item => item.state === 'uploaded') && !uploaded);
-  const state = uploaded ? 'uploaded' : uncertain ? 'warning' : 'local';
+  const state = uploaded ? 'uploaded' : uncertain ? 'warning' : items.some(item => item.state === 'local') ? 'local' : 'missing';
   const description = items.map(item => `${item.name}: ${item.detail}`).join('\n');
   return <span className={`files-icon-pile files-icon-pile--${state}`}>
     <button className="files-icon-pile-top" type="button" popoverTarget={id} title={description} aria-label={description}
@@ -36,7 +36,7 @@ function DeliveryPile({ items, serverName }: { items: DeliveryItem[]; serverName
         }
       }}>
       <OutputIcon kind={first.kind} />
-      <span className="files-icon-pile-mark" aria-hidden="true">{uploaded ? '✓' : uncertain ? '!' : '−'}</span>
+      {(uploaded || uncertain) && <span className="files-icon-pile-mark" aria-hidden="true">{uploaded ? '✓' : '!'}</span>}
     </button>
     <div id={id} ref={panel} popover="auto" className="files-icon-pile-popup">
       <strong>{t('Server delivery')}{serverName ? ` · ${serverName}` : ''}</strong>

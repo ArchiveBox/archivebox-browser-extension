@@ -55,3 +55,48 @@ export async function snapshotJsonBlob(batches: SnapshotBatches): Promise<Blob> 
   });
   return new Blob(parts.length ? ['[', ...parts, '\n]'] : ['[]'], { type: 'application/json;charset=utf-8' });
 }
+
+// Use the same snapshot fields as JSON, but keep each record on one line.
+export async function snapshotJsonlBlob(batches: SnapshotBatches): Promise<Blob> {
+  const parts: string[] = [];
+  await batches(async batch => {
+    for (const snapshot of batch) parts.push(JSON.stringify(snapshot) + '\n');
+  });
+  return new Blob(parts, { type: 'application/x-ndjson;charset=utf-8' });
+}
+
+export async function snapshotTxtBlob(batches: SnapshotBatches): Promise<Blob> {
+  const parts: string[] = [];
+  await batches(async batch => {
+    for (const snapshot of batch) parts.push(snapshot.url + '\n');
+  });
+  return new Blob(parts, { type: 'text/plain;charset=utf-8' });
+}
+
+function xmlText(value: string) {
+  // Imported titles can contain characters XML 1.0 forbids even as entities.
+  return value.replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, '')
+    .replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+}
+
+export async function snapshotRssBlob(batches: SnapshotBatches): Promise<Blob> {
+  const parts = ['<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel>\n',
+    '<title>ArchiveBox Snapshots</title><link>https://archivebox.io/</link><description>Saved URLs</description>\n'];
+  // Local captures have no public replay URL. Use the original page for the
+  // link and the snapshot ID to distinguish repeated saves of the same URL.
+  await batches(async batch => {
+    for (const snapshot of batch) {
+      const date = new Date(snapshot.timestamp);
+      parts.push(
+        '<item><title>' + xmlText(snapshot.title || snapshot.url) + '</title>',
+        '<link>' + xmlText(snapshot.url) + '</link>',
+        '<guid isPermaLink="false">' + xmlText(snapshot.id) + '</guid>',
+        Number.isFinite(date.getTime()) ? '<pubDate>' + date.toUTCString() + '</pubDate>' : '',
+        snapshot.tags.map(tag => '<category>' + xmlText(tag) + '</category>').join(''),
+        '</item>\n',
+      );
+    }
+  });
+  parts.push('</channel></rss>\n');
+  return new Blob(parts, { type: 'application/rss+xml;charset=utf-8' });
+}

@@ -48,7 +48,7 @@ try {
   const page = await context.newPage();
   await page.goto(`chrome-extension://${id}/options.html`);
   const readEntries = () => readSnapshots(page);
-  const config = async () => page.getByRole('navigation').getByRole('button', { name: 'Configuration', exact: true }).click();
+  const config = async () => page.getByRole('navigation').getByRole('button', { name: 'Settings', exact: true }).click();
   const retention = page.getByLabel('Snapshot metadata retention');
   const serverInput = page.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com');
   const keyInput = page.getByPlaceholder('... abcexamplekey1234 ...');
@@ -70,12 +70,12 @@ try {
   const first_id = await configure(server, key, 'Personal');
   const url = `https://example.com/?multiserver=${Date.now()}`;
   await page.evaluate(async (url) => chrome.bookmarks.create({ title: 'Multi-server acceptance', url }), url);
-  await page.getByRole('button', { name: 'Bulk Import URLs', exact: true }).click();
+  await page.getByRole('button', { name: 'Bulk Import', exact: true }).click();
   await page.getByRole('button', { name: 'Import from Browser Bookmarks', exact: true }).click();
   await page.getByRole('checkbox', { name: 'Select all visible import URLs' }).check();
   await page.getByRole('button', { name: 'Import Selected (1)', exact: true }).click();
   const sync = async (server_id) => {
-    await page.getByRole('navigation').getByRole('button', { name: 'Saved URLs', exact: true }).click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Library', exact: true }).click();
     await page.getByRole('checkbox', { name: 'Select all visible URLs' }).check();
     await page.getByRole('button', { name: 'Sync', exact: true }).click();
     await expect.poll(async () => (await copies())[server_id]?.status, { timeout: 30000 }).toBe('complete');

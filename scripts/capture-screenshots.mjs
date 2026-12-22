@@ -122,16 +122,15 @@ try {
   const article = await context.newPage();
   await article.setViewportSize(sizes[0]);
   for (let index = 0; index < titles.length; index++) await article.goto(`${base}/reading/${index}`);
-  // Phone tabs use shorter labels, with the full section name in the title.
-  const nav = name => page.getByRole('navigation').getByTitle(name, { exact: true }).click();
-  await nav('Bulk Import URLs');
+  const nav = name => page.getByRole('navigation').getByRole('button', { name, exact: true }).click();
+  await nav('Bulk Import');
   await page.getByRole('button', { name: 'Load Browser Bookmarks', exact: true }).click();
   await expect(page.locator('.data-table tbody tr')).toHaveCount(bookmarks.length);
   await page.getByPlaceholder('tags,comma,separated', { exact: true }).fill('reading,research,public-web');
   await page.getByRole('checkbox', { name: 'Select all visible import URLs' }).check();
   await capture(page, 'import-bookmarks', 'Import browser bookmarks', 'src/options/OptionsApp.tsx');
   await page.getByRole('button', { name: `Import Selected (${bookmarks.length})`, exact: true }).click();
-  await nav('Saved URLs');
+  await nav('Library');
   await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(bookmarks.length);
   await capture(page, 'saved-urls', 'Saved URLs', 'src/options/OptionsApp.tsx');
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
@@ -146,9 +145,9 @@ try {
   await expect(tagEditor.locator('.archivebox-tag-chip--current')).toHaveCount(3);
   await capture(page, 'edit-tags', 'Edit tags', 'src/options/OptionsApp.tsx');
   await page.getByRole('button', { name: 'cancel', exact: true }).click();
-  await nav('Configuration');
+  await nav('Settings');
   await capture(page, 'configuration', 'Configuration', 'src/options/OptionsApp.tsx');
-  await nav('Cookies');
+  await nav('Personas');
   await page.setViewportSize(sizes[0]);
   page.once('dialog', dialog => dialog.accept('Research'));
   await page.getByRole('button', { name: 'New Profile', exact: true }).click();
@@ -159,11 +158,11 @@ try {
   await page.getByRole('button', { name: 'Add to Research', exact: true }).click();
   await expect(page.locator('.cookie-site[data-site="127.0.0.1"] .cookie-saved')).toBeVisible();
   await page.reload();
-  await nav('Cookies');
+  await nav('Personas');
   await expect(page.getByRole('tab', { name: 'Research', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('.cookie-site[data-site="127.0.0.1"] .cookie-saved')).toBeVisible();
   await capture(page, 'cookies', 'Archiving profile and imported browser cookies', 'src/options/OptionsApp.tsx');
-  await nav('Bulk Import URLs');
+  await nav('Bulk Import');
   await page.getByRole('checkbox', { name: 'Show new only', exact: true }).uncheck();
   await page.getByRole('button', { name: 'Load Browser History', exact: true }).click();
   await expect(page.locator('.data-table tbody tr').first()).toBeVisible();
@@ -211,14 +210,14 @@ try {
   await expect(screenshotViewer.locator('.screenshot-viewer-frame')).toBeVisible();
   await capture(screenshotViewer, 'screenshot-viewer', 'View a saved screenshot', 'src/options/OptionsApp.tsx');
   await screenshotViewer.close();
-  await nav('Saved URLs');
+  await nav('Library');
   // Reloading to verify cookies cleared the library selection.
   await expect(page.locator('.saved-url-table tbody tr').first()).toBeVisible();
   await expect(page.locator('.saved-url-table tbody :checked')).toHaveCount(0);
   await capture(page, 'saved-urls', 'Saved URLs', 'src/options/OptionsApp.tsx');
   await popup.close();
   await withArchiveBox(async archivebox => {
-    await nav('Configuration');
+    await nav('Settings');
     const address = page.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com');
     await address.fill(archivebox.server); await address.blur();
     const token = page.getByPlaceholder('... abcexamplekey1234 ...');

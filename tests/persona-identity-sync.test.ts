@@ -12,7 +12,7 @@ test('every sync exports this browser\'s live UA, client hints, and platform', a
   try {
     const options = await harness.context.newPage();
     await options.goto(`chrome-extension://${harness.id}/options.html`);
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).fill(archivebox.server);
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).blur();
     await options.getByLabel('API Key', { exact: true }).fill(archivebox.key);
@@ -37,7 +37,7 @@ test('every sync exports this browser\'s live UA, client hints, and platform', a
         ({ ...persona, settings: stalePersonas[persona.name as keyof typeof stalePersonas] || persona.settings })),
     });
     await options.reload();
-    await options.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await options.getByRole('button', { name: 'Personas', exact: true }).click();
     for (const name of Object.keys(stalePersonas)) {
       await options.getByRole('tab', { name, exact: true }).click();
       await options.getByRole('button', { name: 'Sync now', exact: true }).click();

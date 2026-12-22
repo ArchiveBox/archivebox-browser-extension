@@ -21,7 +21,7 @@ test('snapshot metadata is the parent of local outputs and keeps their retention
   try {
     const page = await harness.context.newPage();
     await page.goto(`chrome-extension://${harness.id}/options.html`);
-    const configure = () => page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    const configure = () => page.getByRole('button', { name: 'Settings', exact: true }).click();
     await configure();
     const rows = page.locator('.capture-output');
     await expect(rows.first().getByRole('heading', { name: 'Page details', exact: true })).toBeVisible();
@@ -65,7 +65,7 @@ test('capture retention inherits the snapshot limit and persists shorter per-typ
   try {
     const page = await harness.context.newPage();
     await page.goto(`chrome-extension://${harness.id}/options.html`);
-    const configure = () => page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    const configure = () => page.getByRole('button', { name: 'Settings', exact: true }).click();
     await configure();
     const snapshot = page.getByLabel('Snapshot metadata retention');
     const viewport = page.getByLabel('Viewport screenshot retention', { exact: true });
@@ -111,7 +111,7 @@ test('concurrent retention edits survive closing their options tabs immediately'
     const openSettings = async () => {
       const page = await harness.context.newPage();
       await page.goto(`chrome-extension://${harness.id}/options.html`);
-      await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
       return page;
     };
     const first = await openSettings();
@@ -140,7 +140,7 @@ test('local retention defaults to 30 days and persists every choice', async ({},
   try {
     const page = await context.newPage();
     await page.goto(`chrome-extension://${id}/options.html`);
-    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByLabel('Save viewport screenshots locally', { exact: true })).toBeChecked();
     await expect(page.getByLabel('Save full-page screenshots locally', { exact: true })).not.toBeChecked();
     await expect(page.getByLabel('Save MHTML snapshots locally', { exact: true })).toBeChecked();
@@ -154,7 +154,7 @@ test('local retention defaults to 30 days and persists every choice', async ({},
         return String((await api.storage.local.get('local_retention_ms')).local_retention_ms);
       })).toBe(value);
       await page.reload();
-      await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+      await page.getByRole('button', { name: 'Settings', exact: true }).click();
       await expect(retention).toHaveValue(value);
     }
     const retentionBox = await retention.boundingBox();
@@ -184,7 +184,7 @@ test('local retention defaults to 30 days and persists every choice', async ({},
     await page.getByLabel('Save viewport screenshots locally', { exact: true }).uncheck();
     await waitForSavedSettings(page);
     await page.reload();
-    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(page.getByLabel('Save viewport screenshots locally', { exact: true })).not.toBeChecked();
     await page.reload();
     await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(1);

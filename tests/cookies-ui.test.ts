@@ -14,7 +14,7 @@ test('cookie picker groups sites, preserves precise selections and imports into 
     ]);
     const page = await context.newPage();
     await page.goto(`chrome-extension://${id}/options.html`);
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Private', exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Work', exact: true }).click();
     await expect(page.getByRole('tabpanel')).toHaveCount(1);
@@ -61,7 +61,7 @@ test('cookie picker groups sites, preserves precise selections and imports into 
     await page.getByRole('button', { name: 'Use for archiving', exact: true }).click();
     await expect.poll(async () => (await stored()).active_persona).toBe(work.id);
     await page.reload();
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     await expect(page.getByLabel('Profile name')).toHaveValue('Work');
     await page.getByRole('button', { name: /^(Load Browser Cookies|Refresh cookies)$/ }).click();
     for (const width of [320, 390, 768, 1280]) {
@@ -105,7 +105,7 @@ test('large profiles show every site immediately in dense rows with only four co
     const page = await harness.context.newPage();
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(`chrome-extension://${harness.id}/options.html`);
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     const rows = page.locator('.cookie-site');
     await expect(rows).toHaveCount(150);
     await expect(rows.nth(4)).toHaveAttribute('data-site', 'a-research-001.test');
@@ -116,7 +116,7 @@ test('large profiles show every site immediately in dense rows with only four co
     await expect(page.locator('.persona-identity')).toContainText('150 sites');
     await expect(page.locator('.persona-identity')).toContainText('300 cookies');
     await page.reload();
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     await expect(rows).toHaveCount(150);
     await expect(page.locator('.cookie-saved')).toHaveCount(150);
     await page.screenshot({ path: testInfo.outputPath('cookies-300-logins.png') });

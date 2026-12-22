@@ -20,8 +20,8 @@ const harness = await launchExtension(['tabs', 'scripting', 'pageCapture'], ['<a
 try {
   const { context, id } = harness;
   const options = await context.newPage(); await options.goto(`chrome-extension://${id}/options.html`);
-  const configure = () => options.getByRole('button', { name: 'Configuration', exact: true }).click();
-  const saved = () => options.getByRole('button', { name: 'Saved URLs', exact: true }).click();
+  const configure = () => options.getByRole('button', { name: 'Settings', exact: true }).click();
+  const saved = () => options.getByRole('button', { name: 'Library', exact: true }).click();
   await configure();
   const rowTtl = options.getByLabel('Snapshot metadata retention');
   await rowTtl.selectOption('never');

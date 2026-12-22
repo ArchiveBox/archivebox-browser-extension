@@ -16,7 +16,7 @@ test('snapshot metadata upload is a real switch that artifact uploads turn on', 
   try {
     const options = await harness.context.newPage();
     await options.goto(`chrome-extension://${harness.id}/options.html`);
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).fill(archivebox.server);
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).blur();
     await options.getByLabel('API Key', { exact: true }).fill(archivebox.key);
@@ -42,7 +42,7 @@ test('snapshot metadata upload is a real switch that artifact uploads turn on', 
     await metadata.uncheck();
     await waitForSavedSettings(options);
     await options.reload();
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(metadata).not.toBeChecked();
     for (const artifact of artifacts) await expect(artifact).not.toBeChecked();
 
@@ -71,7 +71,7 @@ test('server policy saves preserve local capture edits waiting for storage', asy
   try {
     const options = await harness.context.newPage();
     await options.goto(`chrome-extension://${harness.id}/options.html`);
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).fill(archivebox.server);
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).blur();
     await waitForSavedSettings(options);
@@ -99,7 +99,7 @@ test('server policy saves preserve local capture edits waiting for storage', asy
     await options.evaluate(() => (globalThis as typeof globalThis & { releaseConfigLock: () => void }).releaseConfigLock());
     await waitForSavedSettings(options);
     await options.reload();
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(viewport).not.toBeChecked();
     await expect(metadata).not.toBeChecked();
   } finally { await harness.close(); }

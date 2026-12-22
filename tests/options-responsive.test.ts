@@ -1,3 +1,6 @@
+import { readFile, readdir } from 'node:fs/promises';
+import path from 'node:path';
+import { unzipSync } from 'fflate';
 import { launchExtension, readSnapshots, seedSnapshots } from './helpers/extension';
 import { expect, test, type Page } from '@playwright/test';
 import type { Snapshot } from '../src/lib/types';
@@ -25,9 +28,9 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
     await context.addCookies([{ name: 'layout', value: 'cookie-table', domain: 'responsive-layout.example.com', path: '/' }]);
     await page.goto(`chrome-extension://${id}/options.html`);
     // Wait for the real storage migration before adding layout records.
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     await expect(page.getByRole('tab', { name: 'Private', exact: true })).toBeVisible();
-    await page.getByRole('button', { name: 'Saved URLs', exact: true }).click();
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
     // Browser permission prompts belong to the active tab. CDP can report
     // document.hasFocus() even after another extension tab became active.
     expect(await page.evaluate(async () => {
@@ -67,15 +70,37 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
       await page.setViewportSize({ width, height: 844 });
       const mobile = width <= 720;
       const nav = page.getByRole('navigation');
-      await nav.getByRole('button', { name: mobile ? 'Library' : 'Saved URLs', exact: true }).click();
+      await nav.getByRole('button', { name: 'Library', exact: true }).click();
       await expectPageFits(page);
+      const footer = page.locator('.footer-links');
+      if (width <= 1100) {
+        await expect(footer).toBeHidden();
+        const list = (await page.locator('.saved-url-table-wrap').boundingBox())!;
+        expect(list.y + list.height).toBe(844);
+      } else {
+        await expect(footer).toBeVisible();
+      }
       const toolbar = page.locator('.saved-url-toolbar');
       const actions = toolbar.locator('.icon-button');
       const search = (await toolbar.locator('.search-field').boundingBox())!;
       const firstRow = page.locator('.saved-url-table tbody tr').first();
+      await expect(nav.getByRole('button')).toHaveText([
+        'Library', width > 1100 ? 'Personas (Cookies)' : 'Personas', 'Bulk Import', 'Settings',
+      ], { useInnerText: true });
+      expect(await nav.locator('button span').evaluateAll(labels => labels.every(label => label.scrollWidth <= label.clientWidth))).toBe(true);
+      await expect(actions).toHaveCount(0);
+      await expect(firstRow.locator('.files-icon-pile-mark, a[href^="https://web.archive.org/"]')).toHaveCount(0);
+      const date = firstRow.locator('time span');
+      await expect(date).toHaveCount(2);
+      expect((await date.last().boundingBox())!.y).toBeGreaterThan((await date.first().boundingBox())!.y);
+      const preview = (await firstRow.locator('.snapshot-screenshot-thumb').boundingBox())!;
+      const title = (await firstRow.locator('.saved-url-title-row strong').boundingBox())!;
+      const url = firstRow.locator('a.snapshot-url');
+      await expect(url).toHaveAttribute('href', entry.url);
+      expect(Math.abs((await url.boundingBox())!.x - title.x)).toBeLessThan(1);
+      expect(mobile ? preview.x >= title.x + title.width : preview.x + preview.width <= title.x).toBe(true);
+      expect((await page.locator('.topbar').boundingBox())!.height).toBeLessThanOrEqual(48);
       if (mobile) {
-        await expect(nav.getByRole('button')).toHaveText(['Library', 'Settings', 'Cookies', 'Bulk Import']);
-        await expect(actions).toHaveCount(0);
         expect(search.y).toBeLessThan(58);
         expect((await firstRow.boundingBox())!.y).toBeLessThan(104);
         const filters = toolbar.getByRole('button', { name: 'Filters' });
@@ -95,18 +120,34 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
         await expect(actions.locator('span:visible')).toHaveCount(0);
         expect((await firstRow.boundingBox())!.y).toBeLessThan(150);
       } else {
-        for (const button of await actions.all()) expect((await button.boundingBox())!.height).toBeLessThanOrEqual(40);
         const count = (await page.locator('.saved-url-count').boundingBox())!;
-        expect(count.y + count.height <= search.y + 1 || count.x + count.width <= search.x + 1).toBeTruthy();
+        expect(search.x + search.width).toBeLessThanOrEqual(count.x);
+        expect(Math.abs(search.y + search.height / 2 - count.y - count.height / 2)).toBeLessThan(1);
         const selectAll = (await page.locator('.saved-url-table thead input').boundingBox())!;
         const selectRow = (await firstRow.getByRole('checkbox').boundingBox())!;
         expect(Math.abs(selectAll.x - selectRow.x)).toBeLessThanOrEqual(2);
+        if (width <= 900) {
+          const filters = toolbar.getByRole('button', { name: 'Filters' });
+          await filters.click();
+          await expect(page.locator('.tags-panel')).toBeInViewport({ ratio: 1 });
+          await filters.click();
+        } else {
+          await expect(page.locator('.tags-panel')).toBeVisible();
+        }
         await page.locator('.saved-url-table thead input').check();
+        await expect(actions.locator('span:visible')).toHaveText(['Tags', 'Export', 'Sync', 'Delete']);
+        for (const button of await actions.all()) expect((await button.boundingBox())!.height).toBeLessThanOrEqual(40);
       }
+      expect(await actions.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
+        .toEqual(['Tags', 'Export', 'Sync', 'Delete']);
+      await expect(actions.filter({ has: page.locator('svg.lucide-refresh-cw') })).toHaveAttribute('aria-label', 'Sync');
       await page.getByRole('button', { name: 'Export', exact: true }).click();
-      await expect(page.getByRole('menu')).toBeVisible();
+      const menu = page.getByRole('menu', { name: 'Export' });
+      await expect(menu).toBeInViewport({ ratio: 1 });
+      await expect(menu.getByRole('menuitem')).toHaveText(['RSS', 'CSV', 'JSONL', 'JSON', 'TXT', 'PNG (Screenshot)', 'MHTML', 'SingleFile HTML', 'ZIP']);
       await expectPageFits(page);
-      await page.getByRole('button', { name: 'Export', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
       const tags = page.getByRole('button', { name: 'Tags', exact: true });
       await tags.click();
       const editor = page.getByRole('dialog', { name: 'Edit Tags' });
@@ -125,7 +166,7 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
       await page.getByRole('button', { name: 'cancel', exact: true }).click();
       await expect(editor).toBeHidden();
       await firstRow.getByRole('checkbox').uncheck();
-      if (mobile) await expect(actions).toHaveCount(0);
+      await expect(actions).toHaveCount(0);
       await page.screenshot({ path: testInfo.outputPath(`saved-urls-${width}.png`), fullPage: true });
       if (width === 320 || width === 1280) {
         const viewerPromise = context.waitForEvent('page');
@@ -138,10 +179,9 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
         await viewer.close();
       }
 
-      for (const name of ['Configuration', 'Cookies', 'Bulk Import URLs']) {
-        const label = mobile ? ({ Configuration: 'Settings', Cookies: 'Cookies', 'Bulk Import URLs': 'Bulk Import' }[name]) : name;
-        await nav.getByRole('button', { name: label, exact: true }).click();
-        if (name === 'Cookies' && width === 320) {
+      for (const name of ['Settings', 'Personas', 'Bulk Import']) {
+        await nav.getByRole('button', { name, exact: true }).click();
+        if (name === 'Personas' && width === 320) {
           const originalProfileCount = await page.getByRole('tab').count();
           page.once('dialog', (dialog) => dialog.accept('Mobile archiving profile'));
           await page.getByRole('button', { name: 'New Profile', exact: true }).click();
@@ -152,7 +192,7 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
           await page.getByRole('button', { name: /^(Load Browser Cookies|Refresh cookies)$/ }).click();
           await expect(page.locator('.cookie-site')).toHaveCount(1);
         }
-        if (name === 'Bulk Import URLs' && width === 320) {
+        if (name === 'Bulk Import' && width === 320) {
           await expect(page.getByRole('button', { name: 'Load Browser History', exact: true })).toBeVisible();
           await expect(page.getByRole('button', { name: 'Import from Tab Manager Plus', exact: true })).toHaveCount(0);
           await page.getByRole('button', { name: 'Load Browser Bookmarks', exact: true }).click();
@@ -170,7 +210,7 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
       tags: [`mobile-${index}`, index === 0 ? 'Été_100%' : 'mobile'],
       screenshot: { storage: 'opfs', path: 'responsive-layout.png', mimeType: 'image/png', capturedAt: entry.timestamp, ...viewport },
     })));
-    await page.getByRole('navigation').getByRole('button', { name: 'Saved URLs', exact: true }).click();
+    await page.getByRole('navigation').getByRole('button', { name: 'Library', exact: true }).click();
     const rows = page.locator('.saved-url-table tbody tr');
     await expect(rows).toHaveCount(100);
     const panel = page.locator('.tags-panel');
@@ -196,6 +236,12 @@ test('options sections and saved URL actions fit mobile and desktop viewports', 
       await expect(near.locator('.snapshot-screenshot-thumb')).toBeVisible();
       await expect(far.locator('.snapshot-screenshot-thumb')).toHaveCount(0);
     }
+
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect(page.locator('.footer-links')).toBeHidden();
+    await rows.last().scrollIntoViewIfNeeded();
+    await expect(rows.last()).toBeInViewport({ ratio: 1 });
+    await expect(rows.last().getByTitle('Add tag', { exact: true })).toBeInViewport({ ratio: 1 });
   } finally {
     await harness.close();
   }
@@ -267,6 +313,67 @@ test('bulk tag edits preserve individual tags and discard dismissed changes', as
     expect(Object.fromEntries((await readSnapshots(page)).map(({ id, tags }) => [id, tags]))).toEqual({
       mars: ['mars', 'astronomy', 'nasa'], jupiter: ['jupiter', 'astronomy', 'nasa'], saturn: ['astronomy'],
     });
+  } finally {
+    await harness.close();
+  }
+});
+
+test('Library metadata downloads and ZIP contain just the selected snapshots', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    await page.setViewportSize({ width: 375, height: 600 });
+    await page.goto(`chrome-extension://${harness.id}/options.html`);
+    await expect(page.getByRole('button', { name: 'Library', exact: true })).toBeVisible();
+    const entries: Snapshot[] = ['mars', 'jupiter', 'saturn'].map(id => ({
+      id, title: id + ' & "moons" <NASA>', url: `https://science.nasa.gov/${id}/?a=1&b=2`,
+      timestamp: '2026-01-01T00:00:00.000Z', tags: ['space & science', '天文'], favIconUrl: null, depth: 0,
+    }));
+    await seedSnapshots(page, entries);
+    await page.reload();
+    const rows = page.locator('.saved-url-table tbody tr');
+    await expect(rows).toHaveCount(3);
+    for (const id of ['mars', 'jupiter']) await rows.filter({ hasText: id }).getByRole('checkbox').check();
+
+    // Direct Chromium's actual downloads into the disposable profile.
+    const cdp = await harness.context.browser()!.newBrowserCDPSession();
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: harness.profile });
+    async function download(format: string) {
+      await page.getByRole('button', { name: 'Export', exact: true }).click();
+      const item = page.getByRole('menuitem', { name: format, exact: true });
+      await expect(item).toBeInViewport({ ratio: 1 });
+      await item.click();
+      const filename = async () => (await readdir(harness.profile)).find(file => file.endsWith('__archivebox_export.' + format.toLowerCase()));
+      await expect.poll(filename).toBeTruthy();
+      return readFile(path.join(harness.profile, (await filename())!));
+    }
+    const jsonl = await download('JSONL');
+    const records = jsonl.toString().trimEnd().split('\n').map(line => JSON.parse(line));
+    expect(records).toHaveLength(2);
+    const selected = (await readSnapshots(page)).filter(entry => ['mars', 'jupiter'].includes(entry.id));
+    expect(records).toEqual(expect.arrayContaining(selected));
+    const json = await download('JSON');
+    expect(JSON.parse(json.toString())).toEqual(records);
+    const rss = await download('RSS');
+    const items = await page.evaluate(xml => {
+      const doc = new DOMParser().parseFromString(xml, 'application/xml');
+      return [...doc.querySelectorAll('rss[version="2.0"] > channel > item')].map(item => ({
+        id: item.querySelector('guid')?.textContent, title: item.querySelector('title')?.textContent,
+        url: item.querySelector('link')?.textContent, tags: [...item.querySelectorAll('category')].map(tag => tag.textContent),
+        timestamp: new Date(item.querySelector('pubDate')!.textContent!).toISOString(),
+      }));
+    }, rss.toString());
+    expect(items).toEqual(records.map(({ id, title, url, tags, timestamp }) => ({ id, title, url, tags, timestamp })));
+    const csv = await download('CSV');
+    expect(csv.toString()).toContain('mars & ""moons"" <NASA>');
+    expect(csv.toString()).not.toContain('saturn');
+    const txt = await download('TXT');
+    expect(txt.toString().trimEnd().split('\n')).toEqual(records.map(record => record.url));
+    const zip = unzipSync(await download('ZIP'));
+    for (const [ext, data] of Object.entries({ csv, json, jsonl, rss, txt })) {
+      const file = Object.keys(zip).find(name => name.endsWith('.' + ext))!;
+      expect(Buffer.from(zip[file]!)).toEqual(data);
+    }
   } finally {
     await harness.close();
   }

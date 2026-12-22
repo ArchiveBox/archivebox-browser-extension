@@ -1,5 +1,23 @@
 import type { CSSProperties } from 'react';
-import { archiveBoxTagColorHues } from './tag-color-hues';
+import hues from './tag-color-hues.json';
+
+// Fixed topic hue projection of Stanford GloVe Wikipedia 2014 + Gigaword 5 (50d).
+// Data: PDDL 1.0, https://nlp.stanford.edu/projects/glove/
+// Input: Gensim glove-wiki-gigaword-50, MD5 c289bc5d7f2f02c6dc9f2f9b67641813.
+// First 20,000 entries; cosine score >= 0.50 and margin >= 0.04 against nine topic centroids.
+// 30: food cooking recipe restaurant bakery kitchen meal beverages
+// 65: money banking investment business finance stock economic currency
+// 115: garden plants vegetables agriculture forest wildlife animals biodiversity
+// 155: medicine medical doctor health healthcare therapy hospital clinical
+// 198: sea marine ocean sailing boat water lake beach
+// 235: programming software coding developer computing code algorithms linux
+// 278: camera photograph photography video cinema movies media photos
+// 315: music songs album musician guitar jazz concert orchestra
+// 350: politics legislation government election law policy president democracy
+// Add the same-threshold Science cluster; preserve previous assignments outside it.
+// 220: quantum particle electron atom cosmic astronomy relativity wavelength spectroscopy cosmology photon astrophysics
+// Shared by browser tag-colors.js and Django tag_colors.py.
+const archiveBoxTagColorHues: Record<string, number> = hues;
 
 // Match ArchiveBox admin's templates/static/tag-colors.js, including the
 // topic hues in tag-color-hues.js, even when the extension is offline.

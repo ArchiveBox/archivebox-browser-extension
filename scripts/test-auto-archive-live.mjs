@@ -28,7 +28,7 @@ try {
   const { context, id } = harness;
   const options = await context.newPage();
   await options.goto(`chrome-extension://${id}/options.html`);
-  await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+  await options.getByRole('button', { name: 'Settings', exact: true }).click();
   const serverInput = options.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com');
   await serverInput.fill(serverUrl);
   await serverInput.blur();
@@ -76,7 +76,7 @@ try {
     await field('Exclude URL regex').pressSequentially(pattern);
     await waitForSavedSettings(options);
     await options.reload();
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await showRegex();
     await expect(field('Exclude URL regex')).toHaveValue(pattern);
     for (let visit = 0; visit < 2; visit += 1) {
@@ -147,7 +147,7 @@ try {
     console.log(`PASS: ${setting} during a real full-page capture prevented submission.`);
   }
   // Exclusion rules do not revoke an explicit Save/Sync action.
-  await options.getByRole('button', { name: 'Saved URLs', exact: true }).click();
+  await options.getByRole('button', { name: 'Library', exact: true }).click();
   await options.locator('.saved-url-table tbody tr').filter({ hasText: blocked[1] }).locator('input[type="checkbox"]').check();
   await options.getByRole('button', { name: 'Sync', exact: true }).click();
   await expect.poll(async () => (await serverSnapshots(blocked[1])).length).toBe(1);

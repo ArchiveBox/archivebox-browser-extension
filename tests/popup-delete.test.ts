@@ -15,7 +15,7 @@ test('delete everywhere stays open, reports server failure, and can restore the 
   try {
     const options = await harness.context.newPage();
     await options.goto(`chrome-extension://${harness.id}/options.html`);
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).fill(archivebox.server);
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).blur();
     const key = options.getByLabel('API Key', { exact: true });

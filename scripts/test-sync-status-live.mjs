@@ -21,8 +21,8 @@ try {
   const { context, id } = harness;
   const options = await context.newPage();
   await options.goto(`chrome-extension://${id}/options.html`);
-  const configure = () => options.getByRole('button', { name: 'Configuration', exact: true }).click();
-  const saved = () => options.getByRole('button', { name: 'Saved URLs', exact: true }).click();
+  const configure = () => options.getByRole('button', { name: 'Settings', exact: true }).click();
+  const saved = () => options.getByRole('button', { name: 'Library', exact: true }).click();
   await configure();
   await options.getByLabel('Snapshot metadata retention').selectOption('never');
   const address = options.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com');
@@ -165,7 +165,7 @@ try {
   try {
     const settings = await other.context.newPage();
     await settings.goto(`chrome-extension://${other.id}/options.html`);
-    await settings.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await settings.getByRole('button', { name: 'Settings', exact: true }).click();
     const otherAddress = settings.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com');
     await otherAddress.fill(server); await otherAddress.blur();
     const otherToken = settings.getByPlaceholder('... abcexamplekey1234 ...');

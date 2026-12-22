@@ -20,7 +20,7 @@ test('imports Safari exports, separates Reading List, and preserves saved URL de
   try {
     const page = await context.newPage();
     await page.goto(`chrome-extension://${id}/options.html?tab=import`);
-    await page.getByRole('button', { name: 'Bulk Import URLs', exact: true }).click();
+    await page.getByRole('button', { name: 'Bulk Import', exact: true }).click();
     await page.getByText('Import a Safari export', { exact: true }).click();
     const fileInput = page.getByLabel('Import Safari Export');
     await expect(fileInput).toBeAttached();
@@ -52,13 +52,13 @@ test('imports Safari exports, separates Reading List, and preserves saved URL de
     await expect(rows).toHaveCount(1);
     await page.getByLabel('Select all visible import URLs').check();
     await page.getByRole('button', { name: 'Import Selected (1)', exact: true }).click();
-    await page.getByRole('button', { name: 'Saved URLs', exact: true }).click();
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
     await expect(page.locator('.saved-url-table tbody tr')).toHaveCount(1);
     const entries = await readSnapshots(page);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ url: expectedURL, title: 'Example Domain', timestamp: new Date(exportedHistory.history[0].time_usec / 1000).toISOString() });
 
-    await page.getByRole('button', { name: 'Bulk Import URLs', exact: true }).click();
+    await page.getByRole('button', { name: 'Bulk Import', exact: true }).click();
     await page.getByText('Import a Safari export', { exact: true }).click();
     await page.getByLabel('Safari data to import').selectOption('all');
     await page.getByLabel('Show new only').check();

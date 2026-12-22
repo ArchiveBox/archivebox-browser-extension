@@ -82,7 +82,7 @@ try {
   context.on('response', response => { if (acceptanceTtfbMs === undefined && response.url().endsWith('/api/v1/cli/add')) { const timing = response.request().timing(); acceptanceTtfbMs = timing.responseStart - timing.requestStart; } });
   const options = await context.newPage();
   await options.goto(`chrome-extension://${id}/options.html`);
-  await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+  await options.getByRole('button', { name: 'Settings', exact: true }).click();
   await options.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com').fill(server);
   await options.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com').blur();
   await expect.poll(() => options.evaluate(async () => ((r) => r?.servers.find(s => s.id === r.active_server_id)?.server)((await chrome.storage.local.get('server_registry')).server_registry))).toBe(server);
@@ -106,7 +106,7 @@ try {
     if (await checkbox.isChecked() !== enabled) await checkbox.click();
     await expect(checkbox).toBeChecked({ checked: enabled });
   }
-  await options.getByRole('navigation').getByRole('button', { name: 'Saved URLs', exact: true }).click();
+  await options.getByRole('navigation').getByRole('button', { name: 'Library', exact: true }).click();
   const url = 'https://example.com/?archivebox_popup_delivery=' + Date.now();
   const target = await context.newPage();
   const targetSession = await context.newCDPSession(target);

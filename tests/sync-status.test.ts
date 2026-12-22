@@ -17,11 +17,12 @@ test('admin-style output piles distinguish local captures and fit after refresh'
   try {
     const page = await harness.context.newPage();
     await page.goto(`chrome-extension://${harness.id}/options.html`);
-    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const fullPage = page.getByLabel('Save full-page screenshots locally', { exact: true });
     await fullPage.click();
     await expect(fullPage).toBeChecked();
-    await page.getByPlaceholder('(wikipedia.org)|(archive.org)|(github.com/ArchiveBox/ArchiveBox/$)').fill('local-captures$');
+    await page.getByRole('group', { name: 'Sites to save' }).getByRole('tab', { name: 'Regex' }).click();
+    await page.getByLabel('Match URL regex', { exact: true }).fill('local-captures$');
     const automatic = page.getByLabel('Enable automatic archiving', { exact: true });
     await automatic.click();
     await expect(automatic).toBeChecked();
@@ -34,6 +35,7 @@ test('admin-style output piles distinguish local captures and fit after refresh'
     await page.reload();
     const row = page.locator('.saved-url-table tbody tr').filter({ hasText: url });
     await expect(row.locator('.files-icon-pile')).toHaveCount(3);
+    await expect(row.locator('.files-icon-pile-mark')).toHaveCount(0);
     for (const kind of ['url', 'mhtml', 'viewport_screenshot', 'screenshot']) {
       await expect(row.locator(`[data-sync-kind="${kind}"]`)).toHaveAttribute('data-state', 'local');
     }

@@ -14,7 +14,7 @@ try {
   const { context, id } = harness;
   const options = await context.newPage();
   await options.goto(`chrome-extension://${id}/options.html`);
-  await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+  await options.getByRole('button', { name: 'Settings', exact: true }).click();
   await options.getByLabel('Save viewport screenshots locally', { exact: true }).uncheck();
   await options.getByLabel('Save MHTML snapshots locally', { exact: true }).uncheck();
   const address = options.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com');

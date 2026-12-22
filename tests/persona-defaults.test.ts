@@ -19,7 +19,7 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
   try {
     const options = await harness.context.newPage();
     await options.goto(`chrome-extension://${harness.id}/options.html`);
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(options.getByLabel('Default logged-in persona', { exact: true })).toHaveValue('Default');
     await expect(options.getByLabel('Default anonymous persona', { exact: true })).toHaveValue(anonymousPersona);
     await options.getByLabel('ArchiveBox Server URL', { exact: true }).fill(archivebox.server);
@@ -32,11 +32,11 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
     await options.getByLabel('Default logged-in persona', { exact: true }).selectOption('Private');
     await waitForSavedSettings(options);
     await options.reload();
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await expect(options.getByLabel('Default logged-in persona', { exact: true })).toHaveValue('Private');
     await expect(options.getByLabel('Default anonymous persona', { exact: true })).toHaveValue(anonymousPersona);
     await options.screenshot({ path: testInfo.outputPath('persona-defaults.png'), fullPage: true });
-    await options.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await options.getByRole('button', { name: 'Personas', exact: true }).click();
     await options.getByRole('tab', { name: anonymousPersona, exact: true }).click();
     await expect(options.getByRole('checkbox', { name: 'Auto-sync', exact: true })).not.toBeChecked();
     await expect(options.getByLabel('Profile name', { exact: true })).toHaveValue(anonymousPersona);
@@ -105,7 +105,7 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
     expect(uploads[0].auth_json.cookies).toEqual([expect.objectContaining({ domain: 'accounts.google.com', value: 'alternate-account' })]);
     await expect(options.getByRole('checkbox', { name: 'Auto-sync', exact: true })).toBeChecked();
     // Background auto-archive follows the same detection and keeps browser artifacts local for anonymous captures.
-    await options.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await options.getByRole('button', { name: 'Settings', exact: true }).click();
     await options.getByLabel('Save MHTML snapshots locally', { exact: true }).click();
     await expect(options.getByLabel('Save MHTML snapshots locally', { exact: true })).toBeChecked();
     await options.getByRole('group', { name: 'Sites to save' }).getByRole('tab', { name: 'Regex' }).click();

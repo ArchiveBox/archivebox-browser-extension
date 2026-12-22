@@ -49,7 +49,7 @@ try {
   const context = browser.contexts()[0];
   const options = await context.newPage();
   await options.goto(`chrome-extension://${id}/options.html`);
-  await options.getByRole('navigation').getByRole('button', { name: 'Configuration', exact: true }).click();
+  await options.getByRole('navigation').getByRole('button', { name: 'Settings', exact: true }).click();
   await options.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com').fill(server);
   await options.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com').blur();
   await expect.poll(async () => (await options.evaluate(async () => (await chrome.storage.local.get('server_registry')).server_registry))?.servers?.[0]?.server).toBe(server);

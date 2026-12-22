@@ -6,6 +6,12 @@ import { activeServer, requireServer } from '@/src/lib/server_registry';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
+  Archive,
+  Braces,
+  FileJson,
+  FileText,
+  Rss,
+  Table,
   Camera,
   ScanLine,
   FileCode2,
@@ -23,8 +29,9 @@ import {
   Download,
   ExternalLink,
   FileInput,
-  Pencil,
-  SlidersHorizontal,
+  ListFilter,
+  Library,
+  Tag,
   Tags,
   Search,
   Settings2,
@@ -51,6 +58,9 @@ import {
   downloadBlob,
   snapshotCsvBlob,
   snapshotJsonBlob,
+  snapshotJsonlBlob,
+  snapshotRssBlob,
+  snapshotTxtBlob,
   type SnapshotBatches,
 } from '@/src/lib/downloads';
 import {
@@ -117,8 +127,16 @@ type SavedUrlSortKey = SnapshotSort['key'];
 type Selection = { all: false; ids: Set<string> } | { all: true; search: string; except: Set<string> };
 const noSelection: Selection = { all: false, ids: new Set() };
 const savedUrlPageSize = 100;
+// Keep the metadata downloads and the files in ZIP in sync.
+const snapshotExports = [
+  { format: 'rss', build: snapshotRssBlob, Icon: Rss },
+  { format: 'csv', build: snapshotCsvBlob, Icon: Table },
+  { format: 'jsonl', build: snapshotJsonlBlob, Icon: Braces },
+  { format: 'json', build: snapshotJsonBlob, Icon: FileJson },
+  { format: 'txt', build: snapshotTxtBlob, Icon: FileText },
+];
 type SortDirection = 'asc' | 'desc';
-type OptionTab = { id: Tab; label: string; shortLabel?: string; Icon: LucideIcon };
+type OptionTab = { id: Tab; label: string; Icon: LucideIcon };
 type LocalCaptureConfigKey = 'save_viewport_screenshots_locally' | 'save_screenshots_locally' | 'save_mhtml_locally' | 'save_singlefile_locally';
 type TabManagerPlusTab = {
   favIconUrl?: string;
@@ -216,14 +234,19 @@ function snapshotDate(snapshot: Snapshot): string {
   return new Date(snapshot.timestamp).toLocaleString(document.documentElement.lang);
 }
 
-function compactSnapshotDate(snapshot: Snapshot): string {
+function SnapshotDate({ snapshot }: { snapshot: Snapshot }) {
   const date = new Date(snapshot.timestamp);
   const year = date.getFullYear();
   const month = `${date.getMonth() + 1}`.padStart(2, '0');
   const day = `${date.getDate()}`.padStart(2, '0');
   const hour = `${date.getHours()}`.padStart(2, '0');
   const minute = `${date.getMinutes()}`.padStart(2, '0');
-  return `${year}-${month}-${day} ${hour}:${minute}`;
+  return (
+    <time dateTime={snapshot.timestamp} title={snapshotDate(snapshot)} dir="ltr">
+      <span>{year}-{month}-{day}</span>
+      <span>{hour}:{minute}</span>
+    </time>
+  );
 }
 
 function isHttpUrl(value: string): boolean {
@@ -337,8 +360,8 @@ function SnapshotScreenshotThumb({ snapshot }: { snapshot: Snapshot }) {
   }, [visible, screenshot?.path]);
 
   return (
-    <div ref={container}>
-      {!objectUrl ? <span className="snapshot-screenshot-placeholder" aria-hidden="true" /> : (
+    <div className="snapshot-preview" ref={container}>
+      {objectUrl && (
         <a
           className="snapshot-screenshot-link"
           href={extensionUrl(`/options.html?screenshot=${encodeURIComponent(snapshot.id)}`)}
@@ -363,7 +386,7 @@ function SnapshotArchiveTitleLink({ snapshot }: { snapshot: Snapshot }) {
       : null;
 
   if (!capture) {
-    return <strong>{title}</strong>;
+    return <strong title={title}>{title}</strong>;
   }
 
   return (
@@ -804,18 +827,24 @@ export default function OptionsApp() {
   return <OptionsMain />;
 }
 
+function useMediaQuery(query: string) {
+  const [matches, setMatches] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const viewport = window.matchMedia(query);
+    const resize = () => setMatches(viewport.matches);
+    viewport.addEventListener('change', resize);
+    return () => viewport.removeEventListener('change', resize);
+  }, [query]);
+  return matches;
+}
+
 function OptionsMain() {
   const sectionFromHash = (): Tab => ({ Configuration: 'config', Personas: 'profiles', Import: 'import' } as Record<string, Tab>)[window.location.hash.slice(1)] || 'urls';
   const [tab, setTab] = useState<Tab>(sectionFromHash);
-  // Move the same controls into the phone dropdown so counts, sort order
-  // and selection stay in sync across rotation and split-screen resizing.
-  const [mobile, setMobile] = useState(() => window.matchMedia('(max-width: 720px)').matches);
-  useEffect(() => {
-    const viewport = window.matchMedia('(max-width: 720px)');
-    const resize = () => setMobile(viewport.matches);
-    viewport.addEventListener('change', resize);
-    return () => viewport.removeEventListener('change', resize);
-  }, []);
+  // Tablets have room for column headers. Keep tag filters next to search
+  // until there is also space for the sidebar alongside the table.
+  const mobile = useMediaQuery('(max-width: 720px)');
+  const filtersInMenu = useMediaQuery('(max-width: 900px)');
   const menuParams = new URLSearchParams(window.location.search);
   const menuStatus = menuParams.get('menu_status') || '';
   const cookieSourceUrl = menuParams.get('cookie_url') || '';
@@ -856,12 +885,12 @@ function OptionsMain() {
   const [permissionsStatus, setPermissionsStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [requestingPermissions, setRequestingPermissions] = useState(false);
   const [savedUrlStatus, setSavedUrlStatus] = useState<Status>({ kind: 'idle', text: '' });
-  // Keep action feedback out of the phone toolbar. Errors stay until dismissed.
+  // Feedback should never shift the buttons or crowd out the search field.
   useEffect(() => {
-    if (!mobile || savedUrlStatus.kind !== 'success') return;
+    if (savedUrlStatus.kind !== 'success') return;
     const timer = window.setTimeout(() => setSavedUrlStatus({ kind: 'idle', text: '' }), 4000);
     return () => window.clearTimeout(timer);
-  }, [mobile, savedUrlStatus]);
+  }, [savedUrlStatus]);
   const [importStatus, setImportStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [cookieStatus, setCookieStatus] = useState<Status>({ kind: 'idle', text: '' });
   const [cookieSyncStates, setCookieSyncStates] = useState<Record<string, CookieSyncState>>({});
@@ -896,6 +925,8 @@ function OptionsMain() {
   const [savedUrlSortKey, setSavedUrlSortKey] = useState<SavedUrlSortKey>('date');
   const [savedUrlSortDirection, setSavedUrlSortDirection] = useState<SortDirection>('desc');
   const filterButton = useRef<HTMLButtonElement>(null);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const exportMenu = useRef<HTMLDivElement>(null);
   const tagButton = useRef<HTMLButtonElement>(null);
   const tagPopover = useRef<HTMLFormElement>(null);
   const browserLanguage = (() => {
@@ -906,10 +937,10 @@ function OptionsMain() {
     }
   })();
   const optionTabs: OptionTab[] = [
-    { id: 'urls', label: t("Saved URLs"), shortLabel: t("Library"), Icon: Database },
-    { id: 'config', label: t("Configuration"), shortLabel: t("Settings"), Icon: Settings2 },
-    { id: 'profiles', label: t("Cookies"), Icon: UserRoundCog },
-    { id: 'import', label: t("Bulk Import URLs"), shortLabel: t("Bulk Import"), Icon: FileInput },
+    { id: 'urls', label: t("Library"), Icon: Library },
+    { id: 'profiles', label: t("Personas"), Icon: UserRoundCog },
+    { id: 'import', label: t("Bulk Import"), Icon: FileInput },
+    { id: 'config', label: t("Settings"), Icon: Settings2 },
   ];
 
   async function loadPersonas() {
@@ -1232,10 +1263,9 @@ function OptionsMain() {
     return savedUrlSortDirection === 'asc' ? '↑' : '↓';
   }
 
-  async function exportSelectedSnapshots(format: 'csv' | 'json') {
+  async function exportSelectedSnapshots({ format, build }: typeof snapshotExports[number]) {
     if (!selectedCount) return;
-    setExportMenuOpen(false);
-    const blob = format === 'csv' ? await snapshotCsvBlob(selectedBatches()) : await snapshotJsonBlob(selectedBatches());
+    const blob = await build(selectedBatches());
     downloadBlob(blob, `${archiveboxExportBaseName()}.${format}`);
   }
 
@@ -1245,7 +1275,6 @@ function OptionsMain() {
     downloadName: (snapshot: Snapshot) => string,
   ) {
     if (!selectedCount) return;
-    setExportMenuOpen(false);
 
     let downloaded = 0;
     let missing = 0;
@@ -1278,7 +1307,6 @@ function OptionsMain() {
 
   async function exportSelectedScreenshots() {
     if (!selectedCount) return;
-    setExportMenuOpen(false);
 
     let downloaded = 0;
     let missing = 0;
@@ -1325,7 +1353,6 @@ function OptionsMain() {
 
   async function exportSelectedZip() {
     if (!selectedCount) return;
-    setExportMenuOpen(false);
     setSavedUrlStatus({ kind: 'idle', text: t("Building ZIP export for $1 snapshots...", selectedCount) });
 
     const baseName = archiveboxExportBaseName();
@@ -1344,8 +1371,9 @@ function OptionsMain() {
       zip.add(entry);
       entry.push(new Uint8Array(await blob.arrayBuffer()), true);
     };
-    await addFile(`${baseName}.csv`, await snapshotCsvBlob(selectedBatches(current)));
-    await addFile(`${baseName}.json`, await snapshotJsonBlob(selectedBatches(current)));
+    for (const { format, build } of snapshotExports) {
+      await addFile(`${baseName}.${format}`, await build(selectedBatches(current)));
+    }
     let includedArtifacts = 0;
     await selectedBatches(current)(async (batch) => {
       for (const snapshot of batch) {
@@ -2104,9 +2132,9 @@ function OptionsMain() {
   }
 
   useLayoutEffect(() => {
-    const panel = tagPopover.current;
-    const button = tagButton.current;
-    if (!editingTags || !panel || !button) return;
+    const panel = editingTags ? tagPopover.current : exportMenu.current;
+    const button = editingTags ? tagButton.current : exportButton.current;
+    if ((!editingTags && !exportMenuOpen) || !panel || !button) return;
 
     // The native popover floats above the table. Follow the trigger as the
     // toolbar wraps and keep the form above the phone's on-screen keyboard.
@@ -2117,7 +2145,9 @@ function OptionsMain() {
       const top = Math.max(viewport?.offsetTop ?? 0, Math.min(rect.bottom + 6, bottom - 180));
       panel.style.top = `${top}px`;
       panel.style.maxHeight = `${bottom - top - 8}px`;
-      const left = getComputedStyle(button).direction === 'rtl' ? rect.left : rect.right - panel.offsetWidth;
+      const rtl = getComputedStyle(button).direction === 'rtl';
+      const alignLeft = mobile && !editingTags ? !rtl : rtl;
+      const left = alignLeft ? rect.left : rect.right - panel.offsetWidth;
       panel.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - panel.offsetWidth - 8))}px`;
     };
     position();
@@ -2131,7 +2161,7 @@ function OptionsMain() {
       viewport?.removeEventListener('resize', position);
       viewport?.removeEventListener('scroll', position);
     };
-  }, [editingTags, mobile]);
+  }, [editingTags, exportMenuOpen, mobile, filtersInMenu]);
 
   useEffect(() => {
     if (!editingTags) return;
@@ -2272,7 +2302,7 @@ function OptionsMain() {
   );
   const sortButton = (key: SavedUrlSortKey) => (
     <button className="sort-header" onClick={() => updateSavedUrlSort(key)}>
-      <span>{key === 'date' ? t("Date Added") : t("URL")}</span>
+      <span>{key === 'date' ? t("Date Added") : t("Title")}</span>
       <b>{savedUrlSortIndicator(key)}</b>
     </button>
   );
@@ -2284,17 +2314,14 @@ function OptionsMain() {
       <header className="topbar">
         <div className="topbar__brand">
           <img src={extensionUrl('icon/48.png')} alt="" />
-          <div>
-            <h1>{t("ArchiveBox Collector")}</h1>
-            <p>{t("Collect browser URLs and submit captures to ArchiveBox.")}</p>
-          </div>
+          <h1>{t("ArchiveBox")}</h1>
         </div>
         <nav className="tabs" aria-label={t("Options sections")}>
-          {optionTabs.map(({ id, label, shortLabel, Icon }) => (
+          {optionTabs.map(({ id, label, Icon }) => (
             <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined}
-              title={label} onClick={() => setTab(id)}>
+              aria-label={label} title={label} onClick={() => setTab(id)}>
               {!mobile && <Icon aria-hidden="true" size={14} />}
-              <span>{mobile && shortLabel ? shortLabel : label}</span>
+              <span>{label}{id === 'profiles' && <small> ({t("Cookies")})</small>}</span>
             </button>
           ))}
         </nav>
@@ -2304,22 +2331,22 @@ function OptionsMain() {
         <section className="layout">
           <div className="panel wide">
             <div className="toolbar saved-url-toolbar">
-              {!mobile && counts}
               <label className="search-field">
                 <Search size={14} aria-hidden="true" />
                 <input type="search" aria-label={t("Search by URL, title, or tags")} value={filterText} onChange={(event) => updateSavedUrlFilter(event.currentTarget.value)} placeholder={t("Search by URL, title, or tags")} />
               </label>
-              {mobile && (
+              {filtersInMenu && (mobile || tagCounts.length > 0) && (
                 <button ref={filterButton} className="filter-button" popoverTarget="saved-url-filters"
-                  title={t("Filters")} aria-label={t("Filters")} onClick={() => setExportMenuOpen(false)}>
-                  <SlidersHorizontal size={18} aria-hidden="true" />
+                  title={t("Filters")} aria-label={t("Filters")}>
+                  <ListFilter size={18} aria-hidden="true" />
+                  {!mobile && t("Filters")}
                 </button>
               )}
-              {(!mobile || selectedCount > 0) && <>
-                <button className="icon-button" ref={tagButton} title={t("Tags")} aria-label={t("Tags")} disabled={!selectedCount || savingTags}
-                  popoverTarget="edit-tags" aria-haspopup="dialog" aria-expanded={editingTags}
-                  onClick={() => setExportMenuOpen(false)}>
-                  {mobile ? <Tags aria-hidden="true" /> : <Pencil size={14} aria-hidden="true" />}
+              {!mobile && counts}
+              {selectedCount > 0 && <div className="saved-url-actions">
+                <button className="icon-button" ref={tagButton} title={t("Tags")} aria-label={t("Tags")} disabled={savingTags}
+                  popoverTarget="edit-tags" aria-haspopup="dialog" aria-expanded={editingTags}>
+                  <Tags size={16} aria-hidden="true" />
                   <span>{t("Tags")}</span>
                   {!mobile && <ChevronDown size={13} aria-hidden="true" />}
                 </button>
@@ -2327,38 +2354,47 @@ function OptionsMain() {
                   <button
                     className="icon-button"
                     title={t("Export")} aria-label={t("Export")}
-                    disabled={!selectedCount}
-                    onClick={() => setExportMenuOpen((open) => !open)}
+                    ref={exportButton} popoverTarget="snapshot-export-menu"
                     aria-expanded={exportMenuOpen}
                     aria-haspopup="menu"
                   >
-                    <Download size={14} aria-hidden="true" />
+                    <Download size={16} aria-hidden="true" />
                     <span>{t("Export")}</span>
                     {!mobile && <ChevronDown size={13} aria-hidden="true" />}
                   </button>
-                  {exportMenuOpen && selectedCount > 0 && (
-                    <div className="export-menu__items" role="menu">
-                      <button onClick={() => exportSelectedSnapshots('csv')} role="menuitem">{t("CSV")}</button>
-                      <button onClick={() => exportSelectedSnapshots('json')} role="menuitem">{t("JSON")}</button>
-                      <button onClick={exportSelectedScreenshots} role="menuitem">{t("PNG")}</button>
-                      <button onClick={exportSelectedMhtml} role="menuitem">{t("MHTML")}</button>
-                      <button onClick={exportSelectedSingleFile} role="menuitem">{t("SingleFile HTML")}</button>
-                      <button onClick={exportSelectedZip} role="menuitem">{t("ZIP")}</button>
-                    </div>
-                  )}
+                  <div ref={exportMenu} id="snapshot-export-menu" className="export-menu__items" popover="auto"
+                    role="menu" aria-label={t("Export")} onToggle={event => setExportMenuOpen(event.newState === 'open')}>
+                    {snapshotExports.map(item => (
+                      <button key={item.format} role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide"
+                        onClick={() => exportSelectedSnapshots(item)}>
+                        <item.Icon aria-hidden="true" />{item.format.toUpperCase()}
+                      </button>
+                    ))}
+                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={exportSelectedScreenshots}>
+                      <Camera aria-hidden="true" />PNG ({t("Screenshot")})
+                    </button>
+                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={exportSelectedMhtml}>
+                      <FileCode2 aria-hidden="true" />{t("MHTML")}
+                    </button>
+                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={exportSelectedSingleFile}>
+                      <FileCode2 aria-hidden="true" />{t("SingleFile HTML")}
+                    </button>
+                    <button role="menuitem" popoverTarget="snapshot-export-menu" popoverTargetAction="hide" onClick={exportSelectedZip}>
+                      <Archive aria-hidden="true" />{t("ZIP")}
+                    </button>
+                  </div>
                 </div>
-                <button title={t("Delete")} aria-label={t("Delete")} disabled={!selectedCount} onClick={deleteSelectedSnapshots} className="icon-button">
-                  <Trash2 size={14} aria-hidden="true" />
-                  <span>{t("Delete")}</span>
-                </button>
-                <button className="icon-button" title={t("Sync")} aria-label={t("Sync")} disabled={!selectedCount} onClick={syncSelected}>
-                  <Upload size={14} aria-hidden="true" />
+                <button className="icon-button" title={t("Sync")} aria-label={t("Sync")} onClick={syncSelected}>
+                  <RefreshCw size={16} aria-hidden="true" />
                   <span>{t("Sync")}</span>
                 </button>
-              </>}
-              {!mobile && <StatusBadge status={savedUrlStatus} />}
+                <button title={t("Delete")} aria-label={t("Delete")} onClick={deleteSelectedSnapshots} className="icon-button">
+                  <Trash2 size={16} aria-hidden="true" />
+                  <span>{t("Delete")}</span>
+                </button>
+              </div>}
             </div>
-            {mobile && savedUrlStatus.text && (
+            {savedUrlStatus.text && (
               <div className={`saved-url-feedback status ${savedUrlStatus.kind}`} role="status">
                 {savedUrlStatus.text}
                 <button aria-label={t("Close")} onClick={() => setSavedUrlStatus({ kind: 'idle', text: '' })}><X size={16} /></button>
@@ -2411,6 +2447,8 @@ function OptionsMain() {
                 <tbody>
                   {snapshots.map((snapshot) => {
                     const syncStatus = snapshotSyncStatus(snapshot, server_id, syncStatuses[snapshot.id]);
+                    // Keep the full original link while leaving the scheme out of the visible row.
+                    const scheme = snapshot.url.match(/^https?:\/\//i)?.[0] ?? '';
                     return (
                       <tr
                         className={highlightedSnapshotId === snapshot.id ? 'snapshot-row--highlighted' : ''}
@@ -2420,27 +2458,17 @@ function OptionsMain() {
                         <td className="saved-url-table__check">
                           <input type="checkbox" checked={isSelected(snapshot.id)} onChange={() => toggleSnapshot(snapshot.id)} />
                         </td>
-                        <td className="saved-url-date">
-                          <time dateTime={snapshot.timestamp} title={snapshotDate(snapshot)}>{compactSnapshotDate(snapshot)}</time>
-                        </td>
+                        <td className="saved-url-date"><SnapshotDate snapshot={snapshot} /></td>
                         <td className="saved-url-main">
                           <div className="saved-url-main-layout">
-                            {hasSavedScreenshots ? <SnapshotScreenshotThumb snapshot={snapshot} /> : null}
+                            {(snapshot.screenshot?.path || snapshot.viewport_screenshot?.path) && <SnapshotScreenshotThumb snapshot={snapshot} />}
                             <div className="saved-url-title-row">
-                              <div>
-                                <SnapshotArchiveTitleLink snapshot={snapshot} />
-                                <div className="saved-url-url-row">
-                                  <SnapshotFavicon url={snapshot.favIconUrl} />
-                                  <a className="snapshot-url" href={snapshot.url} target="_blank" rel="noopener noreferrer">
-                                    <code dir="ltr">{snapshot.url}</code>
-                                  </a>
-                                </div>
-                              </div>
+                              <SnapshotArchiveTitleLink snapshot={snapshot} />
+                              <a className="snapshot-url" href={snapshot.url} title={snapshot.url} target="_blank" rel="noopener noreferrer">
+                                <SnapshotFavicon url={snapshot.favIconUrl} />
+                                <code dir="ltr"><span hidden>{scheme}</span>{snapshot.url.slice(scheme.length)}</code>
+                              </a>
                             </div>
-                          </div>
-                          <div className="saved-url-links">
-                            {server?.server && server.server !== localServer && <a href={`${(server?.server || '')}/archive/${snapshot.url}`} target="_blank" rel="noopener noreferrer">{t("ArchiveBox")}</a>}
-                            <a href={`https://web.archive.org/web/${snapshot.url}`} target="_blank" rel="noopener noreferrer">{t("Archive.org ↗")}</a>
                           </div>
                         </td>
                         <td className="saved-url-tags">
@@ -2469,6 +2497,12 @@ function OptionsMain() {
                           </TagList>
                         </td>
                         <td className="saved-url-sync">
+                          {server?.server && server.server !== localServer && (
+                            <a className="snapshot-server-link" href={`${server.server.replace(/\/$/, '')}/archive/${snapshot.url}`}
+                              target="_blank" rel="noopener noreferrer" title={t("ArchiveBox")} aria-label={t("ArchiveBox")}>
+                              <ExternalLink size={14} aria-hidden="true" />
+                            </a>
+                          )}
                           <SnapshotSyncStatus snapshot={snapshot} serverId={server_id} serverName={server?.name || ''} urlStatus={syncStatus} />
                         </td>
                       </tr>
@@ -2480,7 +2514,7 @@ function OptionsMain() {
               {snapshots.length === 0 && <EmptyState title={t("No saved URLs match this view")} detail={t("Save a page with the toolbar button or import URLs from browser history/bookmarks.")} />}
             </div>
           </div>
-          <aside id="saved-url-filters" className="panel tags-panel" popover={mobile ? 'auto' : undefined}
+          <aside id="saved-url-filters" className="panel tags-panel" popover={filtersInMenu ? 'auto' : undefined}
             onBeforeToggle={event => {
               const button = filterButton.current;
               if (event.newState === 'open' && button) {
@@ -2502,6 +2536,7 @@ function OptionsMain() {
                   event.currentTarget.closest<HTMLElement>('[popover]')?.hidePopover();
                 }}
               >
+                <Tag size={14} aria-hidden="true" style={tagColors(tag)} />
                 <span>{tag}</span>
                 <b>{count}</b>
               </button>

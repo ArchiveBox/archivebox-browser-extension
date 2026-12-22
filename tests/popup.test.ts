@@ -1026,9 +1026,9 @@ test('ArchiveBox server URLs are ignored before archive requests', async () => {
 
 async function configureServer(harness: BrowserHarness, server: string, key: string): Promise<string> {
   const page = harness.storagePage;
-  await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+  await page.getByRole('button', { name: 'Personas', exact: true }).click();
   await expect(page.getByRole('tab').first()).toBeVisible();
-  await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
   const address = page.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com');
   await address.fill(server); await address.blur();
   const token = page.getByPlaceholder('... abcexamplekey1234 ...');
@@ -1098,7 +1098,7 @@ test('persona URL submission uses real API acceptance without fetching API docum
   try {
     const serverId = await configureServer(harness, archivebox.server, archivebox.key);
     const page = harness.storagePage;
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     const name = `submission-${Date.now()}`;
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
@@ -1169,7 +1169,7 @@ test('saved URL bulk delete is local-first when server remove fails', async ({ a
     await waitForPopupText(harness, popup, '401');
     await harness.cdp.send('Target.closeTarget', { targetId: popup.targetId }); popup.cdp.close();
     const page = harness.storagePage;
-    await page.getByRole('button', { name: 'Saved URLs', exact: true }).click();
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
     await expect(page.locator('tbody tr')).toHaveCount(2);
     await page.getByRole('checkbox', { name: 'Select all visible URLs' }).check();
     page.once('dialog', dialog => dialog.accept());
@@ -1186,7 +1186,7 @@ test('persona sync updates the real remote persona while location permission is 
   try {
     const serverId = await configureServer(harness, archivebox.server, archivebox.key);
     const page = harness.storagePage;
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     const name = `extension-settings-${Date.now()}`;
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
@@ -1253,7 +1253,7 @@ test('persona sync exports real localStorage, sessionStorage and IndexedDB witho
       settings: { language: 'fr-FR', timezone: 'Europe/Paris', geography: '48.85,2.35', geolocation: { latitude: 48.85, longitude: 2.35 } },
       cookies: { [domain]: cookies.map(({ expires, sameSite, ...cookie }) => ({ ...cookie, sameSite: sameSite.toLowerCase(), ...(expires > 0 ? { expirationDate: expires } : {}) })) } }], active_persona: name });
     const page = harness.storagePage; await page.reload();
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     const requests: unknown[] = [];
     page.on('request', request => { if (request.url().endsWith('/api/v1/personas/sync') && request.method() === 'POST') requests.push(request.postDataJSON()); });
     await page.locator('.persona.active').getByRole('button', { name: 'Sync now', exact: true }).click();
@@ -1292,7 +1292,7 @@ test('saved URL sync uploads real local OPFS artifacts', async ({ archivebox }) 
     await waitForPopupText(harness, popup, '401');
     await harness.cdp.send('Target.closeTarget', { targetId: popup.targetId }); popup.cdp.close();
     await configureServer(harness, archivebox.server, archivebox.key);
-    await page.getByRole('button', { name: 'Saved URLs', exact: true }).click();
+    await page.getByRole('button', { name: 'Library', exact: true }).click();
     await page.locator('tbody input[type="checkbox"]').check();
     await page.getByRole('button', { name: 'Sync', exact: true }).click();
     await expect(page.locator('.status.success')).toContainText('Finished syncing 1 snapshots');
@@ -1364,7 +1364,7 @@ test('native action popup supports local save, tags, depth, captures, navigation
     }]);
 
     await harness.storagePage.reload();
-    await harness.storagePage.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await harness.storagePage.getByRole('button', { name: 'Settings', exact: true }).click();
     const fullPage = harness.storagePage.getByLabel('Save full-page screenshots locally', { exact: true });
     await fullPage.click(); await expect(fullPage).toBeChecked();
 

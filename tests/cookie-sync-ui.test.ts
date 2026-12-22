@@ -9,13 +9,13 @@ test('sync controls report real uploads, sync added sites immediately, and persi
   try {
     const page = await harness.context.newPage();
     await page.goto(`chrome-extension://${harness.id}/options.html`);
-    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const address = page.getByPlaceholder('http://localhost:5797 or https://archivebox.example.com');
     await address.fill(archivebox.server); await address.blur();
     const token = page.getByPlaceholder('... abcexamplekey1234 ...');
     await token.fill(archivebox.key); await token.blur();
     await waitForSavedSettings(page);
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     const name = `Cookie sync ${Date.now()}`;
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
@@ -55,7 +55,7 @@ test('sync controls report real uploads, sync added sites immediately, and persi
     await page.getByRole('tab', { name, exact: true }).click();
     await expect(google).toBeChecked();
     await page.reload();
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     await expect(google).toBeChecked();
     await harness.context.addCookies([{ name: 'login', value: 'not-selected', domain: 'mail.google.com', path: '/' }]);
     await page.getByRole('button', { name: 'Refresh cookies', exact: true }).click();
@@ -95,7 +95,7 @@ test('sync controls report real uploads, sync added sites immediately, and persi
     expect(requests).toHaveLength(3);
     expect((await state()).last_synced_at).toBe(disabledTime);
     await page.reload();
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     await expect(autoSync).not.toBeChecked();
     await expect(page.locator('.persona-identity')).toContainText('2 sites');
     await expect(page.locator('.persona-sync-time time')).toHaveAttribute('datetime', disabledTime!);
@@ -157,7 +157,7 @@ test('sync controls report real uploads, sync added sites immediately, and persi
         .map(value => ({ domains: value.domains, pending: value.pending }));
     })).toEqual([{ domains: ['example.org'], pending: false }]);
     await page.reload();
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     await page.getByRole('tab', { name: 'Work', exact: true }).click();
     await expect(google).not.toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Select example.org', exact: true })).toBeChecked();

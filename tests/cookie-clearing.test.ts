@@ -16,13 +16,13 @@ test('clearing browser cookies stops their sync without deleting saved persona c
     ]);
     const page = await harness.context.newPage();
     await page.goto(`chrome-extension://${harness.id}/options.html`);
-    await page.getByRole('button', { name: 'Configuration', exact: true }).click();
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByLabel('ArchiveBox Server URL', { exact: true }).fill(archivebox.server);
     await page.getByLabel('ArchiveBox Server URL', { exact: true }).blur();
     await page.getByLabel('API Key', { exact: true }).fill(archivebox.key);
     await page.getByLabel('API Key', { exact: true }).blur();
     await waitForSavedSettings(page);
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     const name = `Cookie clearing ${Date.now()}`;
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
@@ -78,7 +78,7 @@ test('clearing browser cookies stops their sync without deleting saved persona c
       expect(cookies).toContainEqual(expect.objectContaining({ domain: 'example.org', value: 'still-syncing' }));
     }
     await page.reload();
-    await page.getByRole('button', { name: 'Cookies', exact: true }).click();
+    await page.getByRole('button', { name: 'Personas', exact: true }).click();
     await expect(page.getByRole('checkbox', { name: 'Select Google', exact: true })).not.toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Select example.org', exact: true })).toBeChecked();
 
