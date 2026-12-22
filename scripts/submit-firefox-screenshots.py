@@ -59,13 +59,6 @@ def update_listing(metadata, publish):
         for key in fields:
             fields[key][code] = copy[key]
 
-    # AMO rejects ar in translated fields (olympia/core/languages.py,
-    # PROD_LANGUAGES). Include Arabic in the default page served to those
-    # browsers until Mozilla enables a separate Arabic storefront.
-    fields["description"]["en-US"] += "\n\nالعربية\n\n" + fields["description"]["ar"]
-    for translations in fields.values():
-        del translations["ar"]
-
     # AMO renders Markdown and rewrites links. Compare the visible list
     # content, accounting for stripped emoji variation selectors.
     def visible(value):
@@ -100,17 +93,18 @@ def main():
     metadata = json.loads((DOCS / "listing.json").read_text())
     listing = metadata["screenshots"]
 
+    # AMO rejects ar as a store locale. Keep its translation in the source
+    # and extension, but publish only the languages AMO can display separately.
+    del metadata["storeLocales"]["ar"]
     for row in listing:
-        caption = row["caption"]
-        caption["en-US"] += " / " + caption.pop("ar")
+        del row["caption"]["ar"]
 
     def managed(caption, target):
         # Older previews have only the original three translations. Require
         # all three plus an exact match for every other existing translation.
         if not caption or not {"en-US", "es-ES", "zh-CN"} <= caption.keys():
             return False
-        original = dict(target, **{"en-US": target["en-US"].split(" / ")[0]})
-        return caption.items() <= original.items() or caption.items() <= target.items()
+        return caption.items() <= target.items()
 
     if len(listing) != 5 or len({row["feature"] for row in listing}) != 5:
         raise ValueError("Expected five distinct Firefox screenshots")

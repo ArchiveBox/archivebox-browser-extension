@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-12-22T01:42:14Z",
+  "checkedAt": "2026-12-22T02:38:24Z",
   "status": "public",
   "version": "3.3.35",
   "locales": [
@@ -19,6 +19,6 @@
     490120
   ],
   "pending": [
-    "AMO rejects ar. Arabic is included in the default description and screenshot captions."
+    "AMO does not accept ar as a separate listing locale."
   ]
 }
