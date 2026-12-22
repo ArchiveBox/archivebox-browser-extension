@@ -501,27 +501,44 @@ async function readDomains(): Promise<Map<string, DomainGroup>> {
   const { orm } = await db();
   const groups = new Map<string, DomainGroup>();
   const owners = new Map<number, DomainGroup>();
-  // Group repeated origins before crossing the SQLite/WASM boundary.
-  // URL still parses the authority, including IPv6, credentials and ports.
-  const origin = sql<string>`substr(url, 1, instr(substr(url, 9) || '/', '/') + 7)`;
-  const origins = await orm.select({ origin, ids: sql<string>`group_concat(rowid)` })
-    .from(core_snapshot).groupBy(origin);
-  for (const entry of origins) {
-    const domain = snapshotDomain(entry.origin);
-    if (!domain) continue;
-    const { name, authority } = domain;
-    let root = groups.get(name);
-    if (!root) {
-      root = { name, rows: [], newest: Infinity };
-      groups.set(name, root);
+  // Walk the covering URL index in bounded pages. Adjacent URLs share
+  // origins, so parse each authority once. A single JSON value per page
+  // avoids crossing the async WASM boundary for each snapshot.
+  let after = '', last = 0;
+  let previousOrigin = '';
+  let group: DomainGroup | undefined;
+  const limit = 4096;
+  for (;;) {
+    const page = orm.select({ seq: sql<number>`rowid`.as('seq'), url: core_snapshot.url }).from(core_snapshot)
+      .where(sql`(url, rowid) > (${after}, ${last})`).orderBy(core_snapshot.url, sql`rowid`).limit(limit).as('page');
+    const [result] = await orm.select({ entries: sql<string>`json_group_array(json_array(seq, url))` }).from(page);
+    const entries = JSON.parse(result!.entries) as [number, string][];
+    for (const [id, url] of entries) {
+      // Ignore paths, including slashes in a query on an origin-only URL.
+      const slash = url.indexOf('/', 8);
+      const origin = slash === -1 ? url : url.slice(0, slash);
+      if (previousOrigin !== origin) {
+        previousOrigin = origin;
+        group = undefined;
+        const domain = snapshotDomain(origin);
+        if (!domain) continue;
+        const { name, authority } = domain;
+        let root = groups.get(name);
+        if (!root) {
+          root = { name, rows: [], newest: Infinity };
+          groups.set(name, root);
+        }
+        group = root;
+        if (authority !== name) {
+          root.children ??= new Map();
+          group = root.children.get(authority) || { name: authority, rows: [], newest: Infinity, parent: root };
+          root.children.set(authority, group);
+        }
+      }
+      if (group) owners.set(id, group);
     }
-    let group = root;
-    if (authority !== name) {
-      root.children ??= new Map();
-      group = root.children.get(authority) || { name: authority, rows: [], newest: Infinity, parent: root };
-      root.children.set(authority, group);
-    }
-    for (const id of entry.ids.split(',')) owners.set(Number(id), group);
+    if (entries.length < limit) break;
+    [last, after] = entries[entries.length - 1]!;
   }
   // Walk the date index once so a click can read just one page, even
   // when the domain contains almost the entire library.
@@ -552,6 +569,10 @@ function getDomainGroups() {
     domainGroups = undefined;
     throw error;
   });
+}
+
+export async function prepareDomainGroups(): Promise<void> {
+  await getDomainGroups();
 }
 
 async function domainRows(scope: string): Promise<number[]> {

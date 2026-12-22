@@ -86,6 +86,7 @@ import {
   savedSnapshotUrls,
   snapshotTagCounts,
   snapshotDomainCounts,
+  prepareDomainGroups,
   type DomainCount,
   updateSnapshot,
   updateSnapshots,
@@ -1162,7 +1163,20 @@ function OptionsMain() {
     setSavedCount(saved);
     if (!saved) tagPopover.current?.hidePopover();
   }, [query, savedUrlSort, highlightedSnapshotId]);
-  useEffect(() => { void loadSnapshotWindow(savedUrlPageSize); }, [loadSnapshotWindow]);
+  useEffect(() => {
+    // A filtered result can span widely separated IndexedDB pages. Fetch
+    // the viewport first and let the existing scroll loader page the rest.
+    const viewportRows = Math.ceil(window.innerHeight / 60);
+    void loadSnapshotWindow(query.tag || query.domain ? Math.min(savedUrlPageSize, viewportRows) : savedUrlPageSize);
+  }, [loadSnapshotWindow, query]);
+  const hasLibrary = tab === 'urls' && savedCount > 0 && !filtersInMenu;
+  useEffect(() => {
+    // Prepare the other sidebar view after the first paint, in small
+    // batches so a search or a selection can read between them.
+    if (!hasLibrary || !window.requestIdleCallback) return;
+    const idle = window.requestIdleCallback(() => { void prepareDomainGroups(); });
+    return () => window.cancelIdleCallback(idle);
+  }, [hasLibrary]);
   // Sidebar counts cover the whole library. Changing the URL search or
   // paging the sidebar must not make the other list reload.
   const [sidebarRevision, setSidebarRevision] = useState(0);
@@ -2336,6 +2350,73 @@ function OptionsMain() {
     }
   }
 
+  // A sidebar click updates the active filter before the new rows arrive.
+  // Reuse the previous table during that render instead of building every
+  // tag chip, status popover and thumbnail twice.
+  const snapshotRows = useMemo(() => snapshots.map((snapshot) => {
+      const syncStatus = snapshotSyncStatus(snapshot, server_id, syncStatuses[snapshot.id]);
+      // Keep the full original link while leaving the scheme out of the visible row.
+      const scheme = snapshot.url.match(/^https?:\/\//i)?.[0] ?? '';
+      return (
+        <tr
+          className={highlightedSnapshotId === snapshot.id ? 'snapshot-row--highlighted' : ''}
+          data-highlighted-snapshot={highlightedSnapshotId === snapshot.id ? 'true' : undefined}
+          key={snapshot.id}
+        >
+          <td className="saved-url-table__check">
+            <input type="checkbox" checked={isSelected(snapshot.id)} onChange={() => toggleSnapshot(snapshot.id)} />
+          </td>
+          <td className="saved-url-date"><SnapshotDate snapshot={snapshot} /></td>
+          <td className="saved-url-main">
+            <div className="saved-url-main-layout">
+              {(snapshot.screenshot?.path || snapshot.viewport_screenshot?.path) && <SnapshotScreenshotThumb snapshot={snapshot} />}
+              <div className="saved-url-title-row">
+                <SnapshotArchiveTitleLink snapshot={snapshot} />
+                <a className="snapshot-url" href={snapshot.url} title={snapshot.url} target="_blank" rel="noopener noreferrer">
+                  <SnapshotFavicon url={snapshot.favIconUrl} />
+                  <code dir="ltr"><span hidden>{scheme}</span>{snapshot.url.slice(scheme.length)}</code>
+                </a>
+              </div>
+            </div>
+          </td>
+          <td className="saved-url-tags">
+            <TagList>
+              {snapshot.tags.map((tag) => (
+                <TagChip key={tag} label={tag} style={tagColors(tag)} onRemove={() => removeSnapshotTag(snapshot, tag)} removeTitle={t("Remove tag $1", tag)} />
+              ))}
+              {inlineTagEditor?.snapshot_id === snapshot.id ? (
+                <TagInputChip
+                  value={inlineTagEditor.value}
+                  autoFocus
+                  placeholder={t("tag")}
+                  excludedTags={snapshot.tags}
+                  onCommit={(tag) => addInlineTag(snapshot, tag)}
+                  onCancel={() => setInlineTagEditor(null)}
+                  onBlur={() => {
+                    if (!inlineTagEditor.value.trim()) setInlineTagEditor(null);
+                  }}
+                  onChange={(value) => setInlineTagEditor({ snapshot_id: snapshot.id, value })}
+                />
+              ) : (
+                <TagChip label="+" variant="add" onClick={() => {
+                  setInlineTagEditor({ snapshot_id: snapshot.id, value: '' });
+                }} title={t("Add tag")} />
+              )}
+            </TagList>
+          </td>
+          <td className="saved-url-sync">
+            {server?.server && server.server !== localServer && (
+              <a className="snapshot-server-link" href={`${server.server.replace(/\/$/, '')}/archive/${snapshot.url}`}
+                target="_blank" rel="noopener noreferrer" title={t("ArchiveBox")} aria-label={t("ArchiveBox")}>
+                <ExternalLink size={14} aria-hidden="true" />
+              </a>
+            )}
+            <SnapshotSyncStatus snapshot={snapshot} serverId={server_id} serverName={server?.name || ''} urlStatus={syncStatus} />
+          </td>
+        </tr>
+      );
+    }), [snapshots, config, selection, syncStatuses, inlineTagEditor, highlightedSnapshotId]);
+
   const findLabel = domains ? t("Find a domain") : t("Find a tag");
   const sortLabel = domains ? t("Sort domains") : t("Sort tags");
   const sidebarEntries = domains ? domainCounts : tagCounts;
@@ -2498,69 +2579,7 @@ function OptionsMain() {
                   </tr>
                 </thead>}
                 <tbody>
-                  {snapshots.map((snapshot) => {
-                    const syncStatus = snapshotSyncStatus(snapshot, server_id, syncStatuses[snapshot.id]);
-                    // Keep the full original link while leaving the scheme out of the visible row.
-                    const scheme = snapshot.url.match(/^https?:\/\//i)?.[0] ?? '';
-                    return (
-                      <tr
-                        className={highlightedSnapshotId === snapshot.id ? 'snapshot-row--highlighted' : ''}
-                        data-highlighted-snapshot={highlightedSnapshotId === snapshot.id ? 'true' : undefined}
-                        key={snapshot.id}
-                      >
-                        <td className="saved-url-table__check">
-                          <input type="checkbox" checked={isSelected(snapshot.id)} onChange={() => toggleSnapshot(snapshot.id)} />
-                        </td>
-                        <td className="saved-url-date"><SnapshotDate snapshot={snapshot} /></td>
-                        <td className="saved-url-main">
-                          <div className="saved-url-main-layout">
-                            {(snapshot.screenshot?.path || snapshot.viewport_screenshot?.path) && <SnapshotScreenshotThumb snapshot={snapshot} />}
-                            <div className="saved-url-title-row">
-                              <SnapshotArchiveTitleLink snapshot={snapshot} />
-                              <a className="snapshot-url" href={snapshot.url} title={snapshot.url} target="_blank" rel="noopener noreferrer">
-                                <SnapshotFavicon url={snapshot.favIconUrl} />
-                                <code dir="ltr"><span hidden>{scheme}</span>{snapshot.url.slice(scheme.length)}</code>
-                              </a>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="saved-url-tags">
-                          <TagList>
-                            {snapshot.tags.map((tag) => (
-                              <TagChip key={tag} label={tag} style={tagColors(tag)} onRemove={() => removeSnapshotTag(snapshot, tag)} removeTitle={t("Remove tag $1", tag)} />
-                            ))}
-                            {inlineTagEditor?.snapshot_id === snapshot.id ? (
-                              <TagInputChip
-                                value={inlineTagEditor.value}
-                                autoFocus
-                                placeholder={t("tag")}
-                                excludedTags={snapshot.tags}
-                                onCommit={(tag) => addInlineTag(snapshot, tag)}
-                                onCancel={() => setInlineTagEditor(null)}
-                                onBlur={() => {
-                                  if (!inlineTagEditor.value.trim()) setInlineTagEditor(null);
-                                }}
-                                onChange={(value) => setInlineTagEditor({ snapshot_id: snapshot.id, value })}
-                              />
-                            ) : (
-                              <TagChip label="+" variant="add" onClick={() => {
-                                setInlineTagEditor({ snapshot_id: snapshot.id, value: '' });
-                              }} title={t("Add tag")} />
-                            )}
-                          </TagList>
-                        </td>
-                        <td className="saved-url-sync">
-                          {server?.server && server.server !== localServer && (
-                            <a className="snapshot-server-link" href={`${server.server.replace(/\/$/, '')}/archive/${snapshot.url}`}
-                              target="_blank" rel="noopener noreferrer" title={t("ArchiveBox")} aria-label={t("ArchiveBox")}>
-                              <ExternalLink size={14} aria-hidden="true" />
-                            </a>
-                          )}
-                          <SnapshotSyncStatus snapshot={snapshot} serverId={server_id} serverName={server?.name || ''} urlStatus={syncStatus} />
-                        </td>
-                      </tr>
-                    );
-                  })}
+                  {snapshotRows}
                 </tbody>
               </table>
               {hasMoreSnapshots && <button type="button" className="load-more" ref={loadMoreRef} onClick={() => void loadMoreSnapshots()}>{t("Load more")}</button>}
