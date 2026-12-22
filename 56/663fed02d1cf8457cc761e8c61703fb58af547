@@ -1,0 +1,37 @@
+.github/workflows/release.yml
+  s_573d8b2bbfd73a::t_44665c5515b2dc 291-294,298,434-437,441-445,447
+docs/chrome/submission-state.json
+  s_573d8b2bbfd73a::t_4fc2bb01c61c8f 2-4,8-15
+docs/edge/listing.json
+  s_573d8b2bbfd73a::t_8e289664764ac7 81
+docs/edge/submission-state.json
+  s_573d8b2bbfd73a::t_41f6a8d74e7391 2-4,8-12,15-21
+docs/firefox/submission-state.json
+  s_573d8b2bbfd73a::t_8e2f73e2d33839 2,4,8-11,13,15-19,21-23
+docs/safari/submission-state.json
+  s_573d8b2bbfd73a::t_c17bdfc52ed69c 2-4,8-12,14,19-20,22-23
+scripts/check-store-locales.mjs
+  s_573d8b2bbfd73a::t_daec67f973d5b1 9,21-23,37-39
+scripts/store-screenshots.mjs
+  s_573d8b2bbfd73a::t_dce7f6937ce941 16,20-26
+scripts/submit-chrome.mjs
+  s_573d8b2bbfd73a::t_c26f1c418e4f21 1-15
+scripts/submit-edge.mjs
+  s_573d8b2bbfd73a::t_feb3a50b7bc4fc 1-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "56663fed02d1cf8457cc761e8c61703fb58af547",
+  "prompts": {},
+  "sessions": {
+    "s_573d8b2bbfd73a": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a29ac6-d296-7f40-b2ab-c2365f9a888e",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
