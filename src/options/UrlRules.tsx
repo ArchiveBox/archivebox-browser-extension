@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Eye, EyeOff, List, Plus, Regex, ShieldCheck, CircleCheck, X } from 'lucide-react';
+import { List, Plus, Regex, ShieldCheck, CircleCheck, X } from 'lucide-react';
 import { hashHostname, isHostHash, urlPresets, defaultExclusions, defaultInclusions, type UrlPreset } from '@/src/lib/urlPresets';
 import type { ConfigPatch } from '@/src/lib/types';
 import { t } from '@/src/lib/i18n';
@@ -28,22 +28,13 @@ function presetTitle(key: UrlPreset) {
     || title === 'Gmail' || title === 'NSFW' ? title : t(title);
 }
 
-// Keep the reveal button separate from the switch so inspecting a digest
-// can never change which sites get saved. A new search remounts the list.
-function HashPreview({ title, count, hash }: { title: string; count: number; hash: string }) {
-  const [open, setOpen] = useState(false);
-  const Icon = open ? EyeOff : Eye;
-  return <button type="button" className="rule-preset-reveal" aria-expanded={open}
-    aria-label={(open ? t('Hide domains for $1', title) : t('Show domains for $1', title)) + ' (SHA-256)'}
-    onClick={() => setOpen(!open)} onBlur={() => setOpen(false)}
-    onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
-    {title}
-    <small dir="ltr"><bdi>{t('$1 sites', count)}</bdi>
-      <span className="rule-preset-preview" inert={!open}>{hash}</span>
-      <Icon size={13} aria-hidden="true" />
-    </small>
-  </button>;
-}
+// These rules apply on every site. Show familiar paths in place of hostnames
+// and read the full expressions directly from the matcher when expanded.
+const routeExamples: Partial<Record<UrlPreset, string>> = {
+  login: '/login, /logout, /signin',
+  passwords: '/password, /signup, /register',
+  checkout: '/checkout, /cart, /orders',
+};
 
 export function UrlRules({ name, value, selected, onChange }: {
   name: 'match_urls' | 'exclude_urls';
@@ -65,7 +56,7 @@ export function UrlRules({ name, value, selected, onChange }: {
   const queryHash = query && hashHostname(query.replace(/\.$/, ''));
   const matches = (host: string) => isHostHash(host) ? host === queryHash || host === query : host.includes(query);
   const visible = (allow ? inclusionOrder : exclusionOrder).filter(key =>
-    presetTitle(key).toLowerCase().includes(query) || hosts.get(key)!.some(matches));
+    presetTitle(key).toLowerCase().includes(query) || routeExamples[key]?.includes(query) || hosts.get(key)!.some(matches));
   const [tab, setTab] = useState<'normal' | 'regex'>('normal');
   const [entries, setEntries] = useState('');
   const [mode, setMode] = useState<RuleMode>('domain');
@@ -174,11 +165,20 @@ export function UrlRules({ name, value, selected, onChange }: {
           const list = hosts.get(key)!;
           const examples = query ? list.filter(matches) : list;
           const preview = (examples.length ? examples : list).slice(0, 3);
-          const hash = preview.find(isHostHash);
-          const Row = hash ? 'div' : 'label';
+          const hidden = preview.some(isHostHash);
+          const paths = routeExamples[key];
+          // Only the switch is interactive for hashed previews. Keep digests
+          // out of the rendered text, including during an exact domain search.
+          const Row = hidden || paths ? 'div' : 'label';
           return <Row className="rule-preset" key={key}>
-            {hash ? <HashPreview title={presetTitle(key)} count={list.length} hash={hash} /> : <span>{presetTitle(key)}
-              {list.length > 0 && <small dir="ltr">{list.length > 1 && <bdi>{t('$1 sites', list.length)} · </bdi>}{preview.join(', ')}</small>}
+            {paths ? <details>
+              <summary>{presetTitle(key)}<small dir="ltr">{paths}</small></summary>
+              <code dir="ltr">{urlPresets[key].rules.map(rule => rule.route).join('\n')}</code>
+            </details> : <span>{presetTitle(key)}
+              <small dir="ltr">
+                {list.length > 1 && <bdi>{t('$1 sites', list.length)} · </bdi>}
+                {hidden ? <span className="rule-preset-preview" inert /> : preview.join(', ')}
+              </small>
             </span>}
             <input className="config-switch" type="checkbox" aria-label={presetTitle(key)}
               checked={active.includes(key)} onChange={event => toggle(key, event.currentTarget.checked)} />

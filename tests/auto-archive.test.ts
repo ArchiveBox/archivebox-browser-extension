@@ -225,7 +225,7 @@ test('an older explicit match expression never gains extra allowed sites', async
   } finally { await harness.close(); }
 });
 
-test('NSFW previews require a separate click and stay private during search', async () => {
+test('NSFW previews stay blurred on click, search and switch changes', async () => {
   const harness = await launchExtension();
   try {
     const page = await harness.context.newPage();
@@ -233,8 +233,10 @@ test('NSFW previews require a separate click and stay private during search', as
     for (const name of ['Sites to skip', 'Sites to save']) {
       const group = page.getByRole('group', { name });
       const toggle = group.getByRole('checkbox', { name: 'NSFW' });
-      const show = group.getByRole('button', { name: 'Show domains for NSFW' });
-      await expect(show).toBeVisible();
+      const row = group.locator('.rule-preset').filter({ has: page.getByRole('checkbox', { name: 'NSFW' }) });
+      await expect(row).toBeVisible();
+      const preview = row.locator('.rule-preset-preview');
+      await expect(preview).toHaveCSS('filter', 'blur(4px)');
       const switches = await group.getByRole('checkbox').evaluateAll(items => items.map(item => item.getAttribute('aria-label')));
       expect(switches.indexOf('NSFW')).toBeGreaterThan(0);
       expect(switches.indexOf('NSFW')).toBeLessThan(switches.length - 1);
@@ -243,23 +245,40 @@ test('NSFW previews require a separate click and stay private during search', as
       await group.getByRole('searchbox').fill('onlyfans');
       await expect(toggle).toHaveCount(0);
       await group.getByRole('searchbox').fill('onlyfans.com');
-      const preview = group.locator('.rule-preset-preview');
       await expect(preview).toHaveCSS('filter', 'blur(4px)');
       await expect(preview).toHaveAttribute('inert', '');
-      await show.click();
-      await expect(preview).toHaveCSS('filter', 'none');
-      await expect(preview).toHaveText(/^[a-f0-9]{64}$/);
-      await expect(group.locator('.rule-preset-list')).not.toContainText('onlyfans.com');
-      await expect(toggle).toBeChecked({ checked: active });
-      await group.getByRole('button', { name: 'Hide domains for NSFW' }).click();
+      await row.locator('small').click();
       await expect(preview).toHaveCSS('filter', 'blur(4px)');
-      await show.press('Enter');
-      await expect(preview).toHaveCSS('filter', 'none');
+      await expect(row.locator('button, svg')).toHaveCount(0);
+      await expect(row).not.toContainText(/[a-f0-9]{64}|onlyfans\.com/i);
+      await expect(toggle).toBeChecked({ checked: active });
       await group.getByRole('searchbox').fill('NSFW');
       await expect(preview).toHaveCSS('filter', 'blur(4px)');
       await toggle.click();
       await expect(toggle).toBeChecked({ checked: !active });
       await expect(preview).toHaveCSS('filter', 'blur(4px)');
+    }
+  } finally { await harness.close(); }
+});
+
+test('presets without domains show examples and their full URL patterns', async () => {
+  const harness = await launchExtension();
+  try {
+    const page = await harness.context.newPage();
+    await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
+    const skip = page.getByRole('group', { name: 'Sites to skip' });
+    for (const [name, example, pattern] of [
+      ['Login & logout', '/login', 'access_token'],
+      ['Passwords & signups', '/signup', 'registration'],
+      ['Checkout & orders', '/checkout', 'billing'],
+    ] as const) {
+      const row = skip.locator('.rule-preset').filter({ has: page.getByRole('checkbox', { name }) });
+      await expect(row).toContainText(example);
+      await row.locator('summary').click();
+      await expect(row.locator('code')).toBeVisible();
+      await expect(row.locator('code')).toContainText(pattern);
+      await expect(row.getByRole('checkbox')).toBeChecked();
+      await row.locator('summary').click();
     }
   } finally { await harness.close(); }
 });
