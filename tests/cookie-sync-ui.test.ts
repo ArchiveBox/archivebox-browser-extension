@@ -42,7 +42,9 @@ test('sync controls report real uploads, sync added sites immediately, and persi
       { name: 'login', value: 'unrelated-login', domain: 'example.org', path: '/' },
     ]);
     await page.getByRole('button', { name: /^(Load Browser Cookies|Refresh cookies)$/ }).click();
-    await page.getByRole('checkbox', { name: 'Select Google', exact: true }).check();
+    // This profile consents to one host. Work selects the entire site below.
+    await page.getByRole('button', { name: 'Show domains for Google', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Select accounts.google.com', exact: true }).check();
     await page.getByRole('button', { name: `Add to ${name}`, exact: true }).click();
     await expect(page.locator('.persona-sync-time time')).not.toHaveAttribute('datetime', second!);
     expect(requests).toHaveLength(3);
@@ -145,6 +147,26 @@ test('sync controls report real uploads, sync added sites immediately, and persi
     await page.getByRole('tab', { name: 'Work', exact: true }).click();
     await expect(google).toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Select example.org', exact: true })).toBeChecked();
+    // Only the profile that selected the whole site follows new subdomains.
+    await harness.context.addCookies([{ name: 'theme', value: 'dark', domain: 'maps.google.com', path: '/' }]);
+    await expect(page.locator('.persona-identity')).toContainText('4 cookies');
+    await page.getByRole('button', { name: 'Refresh cookies', exact: true }).click();
+    await expect(google).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Select maps.google.com', exact: true }).uncheck();
+    await expect(page.locator('.persona-identity')).toContainText('3 cookies');
+    await harness.context.addCookies([
+      { name: 'theme', value: 'light', domain: 'maps.google.com', path: '/' },
+      { name: 'locale', value: 'en', domain: 'docs.google.com', path: '/' },
+    ]);
+    await expect(page.locator('.persona-identity')).toContainText('4 cookies');
+    await page.getByRole('button', { name: 'Refresh cookies', exact: true }).click();
+    await expect(page.getByRole('checkbox', { name: 'Select maps.google.com', exact: true })).not.toBeChecked();
+    await expect(page.getByRole('checkbox', { name: 'Select docs.google.com', exact: true })).toBeChecked();
+    await page.getByRole('checkbox', { name: 'Select maps.google.com', exact: true }).check();
+    await page.getByRole('button', { name: 'Add to Work', exact: true }).click();
+    await expect(page.locator('.persona-identity')).toContainText('5 cookies');
+    await expect(page.getByRole('button', { name: 'Add to Work', exact: true })).toHaveCount(0);
+    await expect(google).toBeChecked();
     // Unchecking a group removes all its synced subdomains in one edit.
     await google.uncheck();
     await expect(page.locator('.persona-identity')).toContainText('1 site');
@@ -161,5 +183,25 @@ test('sync controls report real uploads, sync added sites immediately, and persi
     await page.getByRole('tab', { name: 'Work', exact: true }).click();
     await expect(google).not.toBeChecked();
     await expect(page.getByRole('checkbox', { name: 'Select example.org', exact: true })).toBeChecked();
+
+    // Private suffixes separate tenants. Confirm what was delivered over the API.
+    await harness.context.addCookies([{ name: 'theme', value: 'dark', domain: 'alice.github.io', path: '/' }]);
+    await page.getByRole('button', { name: 'Refresh cookies', exact: true }).click();
+    await page.getByRole('checkbox', { name: 'Select alice.github.io', exact: true }).check();
+    await page.getByRole('button', { name: 'Add to Work', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Add to Work', exact: true })).toHaveCount(0);
+    await harness.context.addCookies([
+      { name: 'theme', value: 'light', domain: 'bob.github.io', path: '/' },
+      { name: 'theme', value: 'light', domain: 'news.google.com', path: '/' },
+      { name: 'theme', value: 'light', domain: 'news.alice.github.io', path: '/' },
+    ]);
+    await expect(page.locator('.persona-identity')).toContainText('3 cookies');
+    if (archivebox.collection) {
+      const { readFile } = await import('node:fs/promises');
+      await expect.poll(async () => {
+        const saved = JSON.parse(await readFile(archivebox.collection + '/personas/Work/auth.json', 'utf8'));
+        return saved.cookies.map((item: { domain: string }) => item.domain).sort();
+      }).toEqual(['alice.github.io', 'example.org', 'news.alice.github.io']);
+    }
   } finally { await harness.close(); }
 });

@@ -953,6 +953,7 @@ function OptionsMain() {
   const [active_persona, setActivePersonaState] = useState('');
   const [anonymousPersonaId, setAnonymousPersonaId] = useState('');
   const [cookiesByDomain, setCookiesByDomain] = useState<Record<string, StoredCookie[]>>({});
+  const [selectedCookieSites, setSelectedCookieSites] = useState<Set<string>>(new Set());
   const [selectedCookieDomains, setSelectedCookieDomains] = useState<Set<string>>(new Set());
   const [viewedPersonaId, setViewedPersonaId] = useState('');
   const [cookiesLoaded, setCookiesLoaded] = useState(false);
@@ -1087,7 +1088,7 @@ function OptionsMain() {
       .then(granted => { if (granted) void loadCookies(false); });
   }, [tab]);
 
-  useEffect(() => { setSelectedCookieDomains(new Set()); }, [viewedPersona?.id]);
+  useEffect(() => { setSelectedCookieDomains(new Set()); setSelectedCookieSites(new Set()); }, [viewedPersona?.id, config.active_server_id]);
 
   const server = activeServer(config);
   const [serverDraft, setServerDraft] = useState<string | null>(null);
@@ -1830,14 +1831,25 @@ function OptionsMain() {
     const nextPersonas = await mutatePersonas((items) => items.map((persona) => {
       if (persona.id !== targetPersonaId) return persona;
       const cookies = { ...persona.cookies };
+      const cookie_sites = { ...persona.cookie_sites };
+      for (const site of selectedCookieSites) {
+        // A site can be expanded and individual hosts unchecked before Add.
+        if (![...selectedCookieDomains].some(domain => cookieSiteDomain(domain) === site)) continue;
+        const excluded = Object.keys(cookiesByDomain).filter(domain =>
+          cookieSiteDomain(domain) === site && !selectedCookieDomains.has(domain) && !syncingCookieDomains.has(domain));
+        cookie_sites[site] = [...new Set([...(cookie_sites[site] || []), ...excluded])];
+      }
       selectedCookieDomains.forEach((domain) => {
+        const site = cookieSiteDomain(domain);
+        if (Object.hasOwn(cookie_sites, site)) cookie_sites[site] = cookie_sites[site]!.filter(host => host !== domain);
         const available = cookiesByDomain[domain] || cookies[domain];
         if (available) cookies[domain] = available;
       });
-      return { ...persona, cookies, last_used: new Date().toISOString() };
+      return { ...persona, cookies, cookie_sites, last_used: new Date().toISOString() };
     }));
     setPersonasState(nextPersonas);
     setSelectedCookieDomains(new Set());
+    setSelectedCookieSites(new Set());
     const persona = nextPersonas.find((item) => item.id === targetPersonaId);
     setCookieStatus({
       kind: 'success',
@@ -1963,7 +1975,12 @@ function OptionsMain() {
     const removeDomains = (item: Persona) => {
       const cookies = { ...item.cookies };
       domains.forEach(domain => delete cookies[domain]);
-      return { ...item, cookies };
+      const cookie_sites = { ...item.cookie_sites };
+      for (const [site, excluded] of Object.entries(cookie_sites)) {
+        if (!Object.keys(cookies).some(host => cookieSiteDomain(host) === site)) delete cookie_sites[site];
+        else cookie_sites[site] = [...new Set([...excluded, ...domains.filter(host => cookieSiteDomain(host) === site)])];
+      }
+      return { ...item, cookies, cookie_sites };
     };
     setPersonasState(items => items.map(item => item.id === persona.id ? removeDomains(item) : item));
     setSelectedCookieDomains(current => new Set([...current].filter(domain => !domains.includes(domain))));
@@ -2926,7 +2943,7 @@ function OptionsMain() {
             <button disabled={cookiesLoading} onClick={() => loadCookies()}><RefreshCw size={13} className={cookiesLoading ? 'is-spinning' : ''} aria-hidden="true" />{cookiesLoading ? t('Loading…') : cookiesLoaded ? t('Refresh cookies') : t('Load Browser Cookies')}</button>
           </div>
           <StatusBadge status={cookieStatus} />
-          <CookieSitePicker cookies={{ ...viewedPersona?.cookies, ...cookiesByDomain }} selected={selectedCookieDomains} setSelected={setSelectedCookieDomains} cachedIcons={siteIcons}
+          <CookieSitePicker cookies={{ ...viewedPersona?.cookies, ...cookiesByDomain }} selected={selectedCookieDomains} setSelected={setSelectedCookieDomains} setSelectedSites={setSelectedCookieSites} cachedIcons={siteIcons}
             syncingDomains={syncingCookieDomains} savedDomains={new Set(Object.keys(viewedPersona?.cookies || {}))} loaded={cookiesLoaded} onCopy={copyDomainCookies} onRemove={domains => viewedPersona && removePersonaDomains(viewedPersona, domains)} />
           {selectedCookieDomains.size > 0 && <div className="cookie-selection-bar">
             <span><Cookie size={16} aria-hidden="true" /><strong>{selectedCookieDomains.size === 1 ? t('1 domain selected') : t('$1 domains selected', selectedCookieDomains.size)}</strong></span>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { Check, ChevronDown, Copy, Cookie, Globe2, Search, X } from 'lucide-react';
-import { groupCookieSites, type CookieSite } from '../lib/cookieSites';
+import { cookieSiteDomain, groupCookieSites, type CookieSite } from '../lib/cookieSites';
 import { t } from '../lib/i18n';
 import type { StoredCookie } from '../lib/types';
 
@@ -19,10 +19,11 @@ function SelectionCheckbox({ selected, total, label, onChange }: { selected: num
   return <input ref={input} type="checkbox" aria-label={label} checked={total > 0 && selected === total} onChange={event => onChange(event.currentTarget.checked)} />;
 }
 
-export function CookieSitePicker({ cookies, selected, setSelected, syncingDomains, cachedIcons, savedDomains, loaded, onCopy, onRemove }: {
+export function CookieSitePicker({ cookies, selected, setSelected, setSelectedSites, syncingDomains, cachedIcons, savedDomains, loaded, onCopy, onRemove }: {
   cookies: Record<string, StoredCookie[]>;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
+  setSelectedSites: Dispatch<SetStateAction<Set<string>>>;
   syncingDomains: Set<string>;
   cachedIcons: Record<string, string>;
   savedDomains: Set<string>;
@@ -40,11 +41,18 @@ export function CookieSitePicker({ cookies, selected, setSelected, syncingDomain
     && (filter !== 'selected' || site.domains.some(([domain]) => checkedDomains.has(domain)))
     && `${site.name} ${site.domains.map(([domain]) => domain).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase()));
   const domains = visible.flatMap(site => site.domains.map(([domain]) => domain));
-  const select = (domains: string[], checked: boolean) => {
-    setSelected(current => {
-      const next = new Set(current);
-      domains.forEach(domain => checked && !syncingDomains.has(domain) ? next.add(domain) : next.delete(domain));
-      return next;
+  const select = (domains: string[], checked: boolean, site?: string) => {
+    // Select visible and individual host checkboxes only cover the displayed hosts.
+    const next = new Set(selected);
+    domains.forEach(domain => checked && !syncingDomains.has(domain) ? next.add(domain) : next.delete(domain));
+    setSelected(next);
+    // Once the last draft host is unchecked, a later single-host selection
+    // must not inherit the cancelled site selection.
+    const remaining = new Set([...next].map(cookieSiteDomain));
+    setSelectedSites(current => {
+      const sites = new Set([...current].filter(site => remaining.has(site)));
+      if (site && checked) sites.add(site);
+      return sites;
     });
     const removed = domains.filter(domain => syncingDomains.has(domain));
     if (!checked && removed.length) onRemove(removed);
@@ -75,7 +83,7 @@ export function CookieSitePicker({ cookies, selected, setSelected, syncingDomain
         return <article className={`cookie-site${selectedCount ? ' is-selected' : ''}`} key={site.domain} data-site={site.domain}>
           <div className="cookie-site-main">
             <label className="cookie-site-select">
-              <SelectionCheckbox selected={selectedCount} total={siteDomains.length} label={t('Select $1', site.name)} onChange={checked => select(siteDomains, checked)} />
+              <SelectionCheckbox selected={selectedCount} total={siteDomains.length} label={t('Select $1', site.name)} onChange={checked => select(siteDomains, checked, site.domain)} />
               <SiteIcon site={site} cached={cachedIcons[site.domain]} />
               <span className="cookie-site-label" title={site.domain}><strong>{site.name}</strong></span>
             </label>
@@ -101,6 +109,6 @@ export function CookieSitePicker({ cookies, selected, setSelected, syncingDomain
       <p>{sites.length ? t('Try another search or filter.') : loaded ? t('Sign in to a website, then refresh this list.') : t('Load browser cookies, choose your sites, and add them to a profile.')}</p>
       {sites.length > 0 && <button onClick={() => { setQuery(''); setFilter('all'); }}>{t('Clear search')}</button>}
     </div>}
-    {selected.size > 0 && <button className="cookie-clear-selection" onClick={() => setSelected(new Set())}><X size={13} aria-hidden="true" />{t('Clear selection')}</button>}
+    {selected.size > 0 && <button className="cookie-clear-selection" onClick={() => { setSelected(new Set()); setSelectedSites(new Set()); }}><X size={13} aria-hidden="true" />{t('Clear selection')}</button>}
   </div>;
 }

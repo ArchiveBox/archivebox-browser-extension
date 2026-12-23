@@ -1,4 +1,5 @@
 import { t } from './i18n';
+import { cookieSiteDomain } from './cookieSites';
 import { normalizeCookie } from './cookies';
 import { syncPersonaToArchiveBox } from './personaSync';
 import { getConfig, getPersonas, updatePersona } from './storage';
@@ -18,6 +19,7 @@ export type CookieSyncState = {
   persona_id: string;
   server_origin: string;
   domains: string[];
+  sites?: string[]; // Explicit whole-site consent for this server and persona.
   retained_domains?: string[]; // Saved on this server, but no longer tracked in the browser.
   fingerprint: string;
   pending: boolean;
@@ -79,13 +81,30 @@ async function fingerprint(cookies: Persona['cookies']): Promise<string> {
 
 // Missing browser cookies are deliberately retained. Only removing a domain in
 // the persona editor (or clearing its cookies) removes archived login data.
-async function refreshCookies(id: string, domains: string[]): Promise<Persona | undefined> {
+async function refreshCookies(id: string, domains: string[], sites: string[] = [], retained: string[] = []) {
   if (!(await browser.permissions.contains({ permissions: ['cookies'] }))) {
-    return (await getPersonas()).personas.find((persona) => persona.id === id);
+    return { persona: (await getPersonas()).personas.find((persona) => persona.id === id), domains };
   }
-  const current = (await Promise.all(domains.map((domain) => browser.cookies.getAll({ domain: domain.replace(/^\./, '') })))).flat().map(normalizeCookie);
-  return updatePersona(id, (persona) => {
+  // A domain query returns its subdomains too. Restrict expansion to the same
+  // registered site and an active subscription, including during startup catch-up.
+  const activeSites = sites.filter(site => domains.some(host => cookieSiteDomain(host) === site));
+  const queries = new Set(domains.map(host => {
+    const site = cookieSiteDomain(host);
+    return activeSites.includes(site) ? site : host.replace(/^\./, '');
+  }));
+  const current = (await Promise.all([...queries].map(domain => browser.cookies.getAll({ domain })))).flat().map(normalizeCookie);
+  domains = [...domains];
+  const persona = await updatePersona(id, (persona) => {
     const cookies = { ...persona.cookies };
+    for (const cookie of current) {
+      const host = cookie.domain.replace(/^\./, '');
+      if (domains.includes(host) || retained.includes(host)) continue;
+      const site = cookieSiteDomain(host);
+      const excluded = persona.cookie_sites?.[site];
+      if (!activeSites.includes(site) || !Array.isArray(excluded) || excluded.includes(host)) continue;
+      domains.push(host);
+      cookies[host] ||= [];
+    }
     for (const domain of domains) {
       if (!(domain in cookies)) continue;
       const matches = current.filter((cookie) => cookie.domain.replace(/^\./, '') === domain.replace(/^\./, ''));
@@ -93,6 +112,7 @@ async function refreshCookies(id: string, domains: string[]): Promise<Persona | 
     }
     return { ...persona, cookies };
   });
+  return { persona, domains };
 }
 
 async function armRetry(id: string, state: CookieSyncState): Promise<void> {
@@ -118,10 +138,10 @@ async function syncCookiesUnlocked(id: string, refresh: boolean, destination?: S
   const server = destination || (await getConfig()).servers.find((item) => item.id === state.server_id);
   if (!server || server.id !== state.server_id || serverOrigin(server.server) !== state.server_origin) return false;
   let persona: Persona | undefined;
+  let tracked = state.domains;
   try {
-    persona = refresh
-      ? await refreshCookies(state.persona_id, state.domains)
-      : (await getPersonas()).personas.find((item) => item.id === state.persona_id);
+    if (refresh) ({ persona, domains: tracked } = await refreshCookies(state.persona_id, tracked, state.sites, state.retained_domains));
+    else persona = (await getPersonas()).personas.find((item) => item.id === state.persona_id);
   } catch (error) {
     await recordFailure(id, state, error);
     throw error;
@@ -131,7 +151,7 @@ async function syncCookiesUnlocked(id: string, refresh: boolean, destination?: S
     await browser.alarms.clear(retryAlarmPrefix + id);
     return false;
   }
-  const domains = state.domains.filter((domain) => domain in persona.cookies);
+  const domains = tracked.filter((domain) => domain in persona.cookies);
   // The upload replaces remote cookies. Include saved domains even after their
   // browser cookies were cleared and their live-sync subscription stopped.
   const retained_domains = (state.retained_domains || []).filter(domain => domain in persona.cookies);
@@ -203,12 +223,14 @@ export async function syncPersonaManually(server: ServerConfiguration, persona_i
     }
     const original = (await getPersonas()).personas.find((persona) => persona.id === persona_id);
     if (!original) throw new Error(t('Persona not found'));
-    const persona = await refreshCookies(persona_id, respectStorageInterval ? previous!.domains : Object.keys(original.cookies));
+    const sites = respectStorageInterval ? previous!.sites : Object.keys(original.cookie_sites || {});
+    const { persona, domains } = await refreshCookies(persona_id, respectStorageInterval ? previous!.domains : Object.keys(original.cookies),
+      sites, respectStorageInterval ? previous!.retained_domains : []);
     if (!persona) throw new Error(t('Persona not found'));
     // An enabled profile's explicit edits extend its selected domains immediately.
     // Keep failed edits pending, so they use the existing worker recovery path.
     const pending = previous && previous.enabled !== false && previous.server_origin === origin
-      ? { ...previous, domains: respectStorageInterval ? previous.domains : Object.keys(persona.cookies), pending: true, error: undefined, next_retry_at: Date.now() + retryDelayMs }
+      ? { ...previous, sites, domains, pending: true, error: undefined, next_retry_at: Date.now() + retryDelayMs }
       : undefined;
     if (pending) {
       await saveState(id, pending);
@@ -223,7 +245,7 @@ export async function syncPersonaManually(server: ServerConfiguration, persona_i
     }
     await saveState(id, {
       server_id: server.id, persona_id, server_origin: origin,
-      domains: respectStorageInterval ? previous!.domains : Object.keys(persona.cookies),
+      sites, domains,
       retained_domains: respectStorageInterval ? previous!.retained_domains : undefined,
       fingerprint: await fingerprint(persona.cookies),
       pending: false,
@@ -270,7 +292,12 @@ async function queueCookieChange(id: string, cookie: StoredCookie, removed: bool
     if (!server || state.server_origin !== serverOrigin(server.server)) return;
     const domain = cookie.domain.replace(/^\./, '');
     const selected = state.domains.filter((item) => item.replace(/^\./, '') === domain);
-    if (!selected.length) return;
+    if (!selected.length) {
+      // Recheck the saved exclusions under the same lock as manual edits and
+      // recover any other new hosts whose events arrived while the worker slept.
+      if (!removed && state.sites?.includes(cookieSiteDomain(domain))) await syncCookiesUnlocked(id, true);
+      return;
+    }
     if (removed) {
       const remaining = await browser.cookies.getAll({ domain });
       if (remaining.some(item => item.domain.replace(/^\./, '') === domain)) return;
@@ -326,7 +353,8 @@ export function configureCookieSync(): void {
     const domain = change.cookie.domain.replace(/^\./, '');
     void getRouting().then(async (states) => {
       for (const [id, state] of Object.entries(states)) {
-        if (state.enabled !== false && state.domains.some((item) => item.replace(/^\./, '') === domain)) {
+        if (state.enabled !== false && (state.domains.some((item) => item.replace(/^\./, '') === domain)
+          || (!change.removed && state.sites?.includes(cookieSiteDomain(domain))))) {
           await queueCookieChange(id, normalizeCookie(change.cookie), change.removed);
         }
       }

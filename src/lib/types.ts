@@ -198,6 +198,8 @@ export type Persona = {
   last_used: string | null;
   remote_personas?: Record<string, { id: string; url: string }>;
   cookies: Record<string, StoredCookie[]>;
+  // Only an explicit site selection includes future hosts. Values are excluded hosts.
+  cookie_sites?: Record<string, string[]>;
   settings: PersonaSettings;
   storage?: { origins: PersonaOriginStorage[]; tabs: PersonaTabStorage[] };
 };
