@@ -1,0 +1,27 @@
+src/lib/cookieSync.ts
+  s_3edee46b0f31d6::t_57421edee85d55 2,22,84,86,88-97,99-107,115,141,143-144,154,226-228,233,248,295-300,356-357
+src/lib/types.ts
+  s_3edee46b0f31d6::t_c6233236945187 201-202
+src/options/CookieSitePicker.tsx
+  s_3edee46b0f31d6::t_706811c1caffa5 3,22,26,44-55,86,112
+src/options/OptionsApp.tsx
+  s_3edee46b0f31d6::t_bb42fc52f1c55d 956,1091,1834-1841,1843-1844,1848,1852,1978-1983,2946
+tests/cookie-sync-ui.test.ts
+  s_3edee46b0f31d6::t_59ebbfa766a174 45-47,150-169,186-205
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "7828bde6a4d0351b787ddbb91f3ae6deef64569d",
+  "prompts": {},
+  "sessions": {
+    "s_3edee46b0f31d6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28380-f9c0-78b0-892c-7fe6b1158a07",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
