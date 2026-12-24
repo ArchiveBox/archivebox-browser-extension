@@ -1,0 +1,21 @@
+.github/pages/site.py
+  s_70f035f9884125::t_0e42f63308e98d 93-127,164
+docs/site/build.mjs
+  s_70f035f9884125::t_5fe206c65ab5df 110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "0637ce2440c9eea731f9dd477df636d0907ad0e1",
+  "prompts": {},
+  "sessions": {
+    "s_70f035f9884125": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2a555-d1d7-7282-8757-dc6e8e57b3e1",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
