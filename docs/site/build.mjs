@@ -88,7 +88,6 @@ for (const file of ['CNAME', 'style.css', 'site.js']) await cp(path.join(site, f
 await writeFile(path.join(output, 'index.html'), page('ArchiveBox Browser Extension', markdown.replace(/<div class="homepage-screenshots">[\s\S]*?<\/div>/, '<!-- ARCHIVEBOX:MARQUEE -->')));
 await writeFile(path.join(output, 'screenshots/index.html'), page('Screenshots · ArchiveBox Browser Extension', gallery, true));
 await writeFile(path.join(output, '.nojekyll'), '');
-execFileSync('uv', ['run', '--no-project', 'python', path.join(root, '.github/pages/site.py'), 'render', output, '--baseurl', base], { cwd: root, stdio: 'inherit' });
 const languages = [];
 for (const language of ['es', 'fr', 'zh', 'ru', 'ar']) {
   try { if ((await stat(path.join(site, language, 'index.html'))).isFile()) languages.push(language); } catch {}
@@ -108,6 +107,7 @@ for (const language of languages) {
   const source = await readFile(path.join(site, language, 'index.html'), 'utf8');
   await writeFile(path.join(target, 'index.html'), source.replaceAll('__BASE__', base));
 }
+execFileSync('uv', ['run', '--no-project', 'python', path.join(root, '.github/pages/site.py'), 'render', output, '--baseurl', base], { cwd: root, stdio: 'inherit' });
 // The shared marquee copies only the gallery's img tags. Frame the final
 // markup so the gallery, strip and setup instructions all keep their links.
 for (const route of ['', 'screenshots', ...languages]) {

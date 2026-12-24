@@ -90,6 +90,41 @@ def render_metadata(text):
     return replace_block(text, "METADATA", "\n".join(tags))
 
 
+def render_homepage_metadata(output, config):
+    # Each app has its own canonical URL. A common publisher ID connects them
+    # without merging the apps or their translations into the main homepage.
+    base = config["url"]
+    organization = {
+        "@type": "Organization",
+        "@id": "https://archivebox.io/#organization",
+        "name": "ArchiveBox",
+        "url": "https://archivebox.io/",
+        "logo": "https://archivebox.io/assets/icon.png",
+        "sameAs": ["https://github.com/ArchiveBox", "https://x.com/ArchiveBoxApp", "https://www.linkedin.com/company/archivebox/"],
+    }
+    publisher = {"@id": organization["@id"]}
+    website = {"@type": "WebSite", "@id": base + "#website", "url": base, "name": "ArchiveBox", "publisher": publisher}
+    for path in (output / "index.html", *sorted(output.glob("??/index.html"))):
+        text = path.read_text()
+        page = Page()
+        page.feed(text)
+        name = re.split(r" [·|] ", page.metadata["og:title"])[0]
+        product = {
+            "@type": "SoftwareApplication",
+            "name": name,
+            "@id": base + "#application",
+            "publisher": publisher,
+            "url": page.canonical,
+            "inLanguage": "en" if path.parent == output else path.parent.name,
+            "description": page.metadata["description"],
+        }
+        graph = {"@context": "https://schema.org", "@graph": [organization, website, product]}
+        payload = json.dumps(graph, ensure_ascii=False).replace("<", "\\u003c")
+        if "<!-- ARCHIVEBOX:JSON-LD -->" not in text:
+            text = text.replace("</head>", "<!-- ARCHIVEBOX:JSON-LD -->\n</head>", 1)
+        path.write_text(replace_block(text, "JSON-LD", f'<script type="application/ld+json">{payload}</script>'))
+
+
 def render(output, source=None, baseurl=""):
     config = json.loads((HERE / "site.json").read_text())
     output = output.resolve()
@@ -126,6 +161,7 @@ def render(output, source=None, baseurl=""):
             text = text.replace("</head>", "<!-- ARCHIVEBOX:ASSETS -->\n</head>", 1)
         text = replace_block(text, "ASSETS", resources)
         page.write_text(text)
+    render_homepage_metadata(output, config)
     # Site build provenance is independent of all original screenshot manifests.
     provenance_path = output / "build.json"
     provenance = json.loads(provenance_path.read_text()) if provenance_path.exists() else {}
