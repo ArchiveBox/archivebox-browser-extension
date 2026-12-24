@@ -1,6 +1,7 @@
 import { defineConfig } from 'wxt';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { presetSources } from './scripts/urlPresetSources';
 import { version } from './package.json';
 
 // const chromeProfile = './tmp/chrome_profile';
@@ -11,6 +12,7 @@ export default defineConfig({
   // Chrome rejects literal Unicode noncharacters (Dexie's \uffff key sentinel)
   // in injected scripts. Keep their equivalent JavaScript escape sequences.
   vite: () => ({
+    define: { __PRESET_SOURCES__: JSON.stringify(presetSources('v' + version)) },
     build: { rolldownOptions: { output: { minify: { codegen: { asciiOnly: true } } } } },
     plugins: [{
       // wa-sqlite's fallback `new URL('wa-sqlite-async.wasm', import.meta.url)`

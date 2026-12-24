@@ -149,6 +149,18 @@ test('category switches keep personal rules intact and separate posts from messa
     const deny = page.getByRole('group', { name: 'Sites to skip' });
     const social = allow.getByRole('checkbox', { name: 'Social media posts', exact: true });
     const messages = deny.getByRole('checkbox', { name: 'Direct messages', exact: true });
+    const sources = allow.locator('.rule-preset a[target="_blank"]');
+    await expect(sources).toHaveCount(31);
+    const links = await sources.evaluateAll(items => items.map(item => item.getAttribute('href')));
+    expect(new Set(links).size).toBe(31);
+    const socialSource = sources.filter({ hasText: 'twitter.com' });
+    await expect(socialSource).toHaveAttribute('href', /^https:\/\/github\.com\/ArchiveBox\/archivebox-browser-extension\/blob\/[^/]+\/src\/lib\/urlPresets\.ts#L\d+/);
+    await socialSource.hover();
+    await expect(socialSource).toHaveCSS('text-decoration-line', 'underline');
+    await allow.getByRole('searchbox').click();
+    await page.keyboard.press('Tab');
+    await expect(socialSource).toBeFocused();
+    await expect(socialSource).toHaveCSS('text-decoration-line', 'none');
     await expect(social).not.toBeChecked();
     await allow.getByRole('tab', { name: 'Regex' }).click();
     const regex = allow.getByRole('textbox');
@@ -249,7 +261,9 @@ test('NSFW previews stay blurred on click, search and switch changes', async () 
       await group.getByRole('searchbox').fill('onlyfans.com');
       await expect(preview).toHaveCSS('filter', 'blur(4px)');
       await expect(preview).toHaveAttribute('inert', '');
-      await row.locator('small').click();
+      await expect(row.getByRole('link')).toHaveAttribute('href', /urlPresetDomains\.ts#L\d+/);
+      const [source] = await Promise.all([harness.context.waitForEvent('page'), row.locator('small').click()]);
+      await source.close();
       await expect(preview).toHaveCSS('filter', 'blur(4px)');
       await expect(row.locator('button, svg')).toHaveCount(0);
       await expect(row).not.toContainText(/[a-f0-9]{64}|onlyfans\.com/i);
@@ -276,6 +290,7 @@ test('presets without domains show examples and their full URL patterns', async 
     ] as const) {
       const row = skip.locator('.rule-preset').filter({ has: page.getByRole('checkbox', { name }) });
       await expect(row).toContainText(example);
+      await expect(row.getByRole('link')).toContainText(example);
       await row.locator('summary').click();
       await expect(row.locator('code')).toBeVisible();
       await expect(row.locator('code')).toContainText(pattern);

@@ -2263,17 +2263,19 @@ code {
 .rule-presets input[type="search"] { width: 100%; min-width: 0; margin-bottom: 6px; font-size: 12px; }
 .rule-presets h4 span { float: inline-end; font-weight: 500; }
 .rule-preset-list { flex: 1 1 196px; height: 0; min-height: 196px; overflow-y: auto; scrollbar-width: thin; padding-inline: 2px 6px; }
-.rule-preset > span, .rule-preset details { min-width: 0; font-weight: 600; }
-.rule-preset-list small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ab-ink-3); font-size: 11px; font-weight: 400; }
+.rule-preset > div { min-width: 0; font-weight: 600; }
+.rule-preset-list small { display: block; color: var(--ab-ink-3); font-size: 11px; font-weight: 400; }
 .rule-presets h4 { margin: 2px 0 7px; color: var(--ab-ink-3); text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
 .rule-preset { min-height: 49px; padding-block: 6px; justify-content: space-between; flex-wrap: nowrap; }
-label.rule-preset { cursor: pointer; }
+.rule-preset label { cursor: pointer; }
+.rule-preset a { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: inherit; text-decoration: none; }
+.rule-preset a:hover { text-decoration: underline; }
 .rule-preset + .rule-preset { border-top: 1px solid var(--ab-rule); }
 .rule-preset summary { display: block; cursor: pointer; }
 .rule-preset summary::-webkit-details-marker { display: none; }
-.rule-preset summary small::before { content: '▸ '; }
-.rule-preset details[open] summary small::before { content: '▾ '; }
-.rule-preset details[open] + input { align-self: flex-start; margin-top: 8px; }
+.rule-preset summary::before { content: '▸ '; }
+.rule-preset details[open] summary::before { content: '▾ '; }
+.rule-preset:has(details[open]) input { align-self: flex-start; margin-top: 8px; }
 .rule-preset code { display: block; margin-block: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.5 var(--ab-font-mono); }
 .rule-preset-preview {
   display: inline-block; width: 9em; height: .65em; vertical-align: middle;

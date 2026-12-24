@@ -5,6 +5,8 @@ import type { ConfigPatch } from '@/src/lib/types';
 import { t } from '@/src/lib/i18n';
 import { compileUrlRules, composeUrlRule, describeUrlRule, siteUrlPattern, urlRuleLines } from '@/src/lib/siteRules';
 
+declare const __PRESET_SOURCES__: Record<UrlPreset, string>;
+
 const keys = Object.keys(urlPresets) as UrlPreset[];
 // Lead with categories people can add. Enabled sites are also visible as chips.
 const inclusionOrder = [...keys.filter(key => !defaultExclusions.includes(key) && !defaultInclusions.includes(key)), ...defaultInclusions, ...defaultExclusions];
@@ -157,22 +159,24 @@ export function UrlRules({ name, value, selected, onChange }: {
           const preview = (examples.length ? examples : list).slice(0, 3);
           const hidden = preview.some(isHostHash);
           const paths = routeExamples[key];
-          // Only the switch is interactive for hashed previews. Keep digests
-          // out of the rendered text, including during an exact domain search.
-          const Row = hidden || paths ? 'div' : 'label';
-          return <Row className="rule-preset" key={key}>
-            {paths ? <details>
-              <summary>{presetTitle(key)}<small dir="ltr">{paths}</small></summary>
-              <code dir="ltr">{urlPresets[key].rules.map(rule => rule.route).join('\n')}</code>
-            </details> : <span>{presetTitle(key)}
+          const title = presetTitle(key);
+          const id = name + '-' + key;
+          return <div className="rule-preset" key={key}>
+            <div>
+              {paths ? <details>
+                <summary>{title}</summary>
+                <code dir="ltr">{urlPresets[key].rules.map(rule => rule.route).join('\n')}</code>
+              </details> : hidden ? title : <label htmlFor={id}>{title}</label>}
               <small dir="ltr">
-                {list.length > 1 && <bdi>{t('$1 sites', list.length)} · </bdi>}
-                {hidden ? <span className="rule-preset-preview" inert /> : preview.join(', ')}
+                <a href={__PRESET_SOURCES__[key]} target="_blank" rel="noopener noreferrer" title={title + ' · GitHub'}>
+                  {list.length > 1 && <bdi>{t('$1 sites', list.length)} · </bdi>}
+                  {hidden ? <span className="rule-preset-preview" inert /> : paths || preview.join(', ')}
+                </a>
               </small>
-            </span>}
-            <input className="config-switch" type="checkbox" aria-label={presetTitle(key)}
+            </div>
+            <input id={id} className="config-switch" type="checkbox" aria-label={title}
               checked={active.includes(key)} onChange={event => toggle(key, event.currentTarget.checked)} />
-          </Row>;
+          </div>;
         })}
       </div>
     </div>
