@@ -544,8 +544,21 @@ function ArchiveBoxOverlay() {
   }
 
   async function syncRemoteSnapshot() {
-    if (!snapshot || !confirmManualArchive(await getConfig(), [snapshot.url])) return;
-    await sendToArchiveBox(snapshot.url, snapshot.tags, snapshot.depth ?? depth, snapshot.id, true);
+    if (!snapshot) return;
+    // Safari needs the host permission request in the click handler, before
+    // reading storage. Still check the latest skip lists before sending a URL.
+    try {
+      await ensureConfiguredServerPermission(true);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setOk(false);
+      setRemoteStatus('sync_failed');
+      setRemoteDetail(message);
+      setStatus(t("Saved locally. Failed to archive on server: $1", message));
+      return;
+    }
+    if (!confirmManualArchive(await getConfig(), [snapshot.url])) return;
+    await sendToArchiveBox(snapshot.url, snapshot.tags, snapshot.depth ?? depth, snapshot.id);
   }
 
   const suggestions = useMemo(() => {
