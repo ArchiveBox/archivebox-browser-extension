@@ -96,7 +96,7 @@ export function SetupGuide() {
     </a>}
     <p>{t('Your server is the device that downloads web pages and stores your archive.')}</p>
     <div className="setup-spec"><Plug size={16}/>{t('On and plugged in most of the time')}</div>
-    <div className="setup-spec"><MemoryStick size={16}/>{t('>2 GB RAM (ideally >4 GB) · >50 GB free storage')}</div>
+    <div className="setup-spec"><MemoryStick size={16}/>{t('>4 GB RAM (ideally >8 GB) · >50 GB free storage')}</div>
     <div className="setup-cards">
       <button onClick={() => setLocal(true)}><PanelsTopLeft/><strong>{t('This browser')}</strong><span>{t('BETA')}</span>{t('Save pages here while this tab is open.')}</button>
       <a href="options.html#Configuration"><Server/><strong>{t('Remote server')}</strong><span>{t('Recommended')}</span>{t('Connect to your Mac or another server.')}</a>
