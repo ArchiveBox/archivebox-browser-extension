@@ -1333,7 +1333,8 @@ test('a real submitted URL survives removing and restoring its server configurat
     await expect(address).toHaveValue('');
     await waitForSavedSettings(page);
     popup = await openNativePopup(harness, target);
-    await waitForPopupText(harness, popup, 'Connection unavailable');
+    await waitForPopupElementsCondition(harness, popup, 'local save after disconnect', '.archivebox-overlay__pill--saved', items => items.length === 1);
+    expect(await popupElementsHtml(popup, '[role="alert"], [title="Sync to ArchiveBox server"]')).toHaveLength(0);
     expect(await popupElementsHtml(popup, '[title="View archived copy on server"]')).toHaveLength(0);
     expect((await savedEntries(harness)).find(item => item.id === submitted.id)).toBeTruthy();
     await harness.cdp.send('Target.closeTarget', { targetId: popup.targetId }); popup.cdp.close();
@@ -1379,7 +1380,8 @@ test('native action popup supports local save, tags, depth, captures, navigation
     await waitForPopupText(harness, popup, 'ArchiveBox Playwright Fixture');
     await waitForPopupText(harness, popup, testPageUrl);
     await waitForPopupText(harness, popup, 'Saved');
-    await waitForPopupText(harness, popup, 'Saved locally. Server connection unavailable.');
+    expect(await popupElementsHtml(popup, '.archivebox-overlay__pill--saved')).toHaveLength(1);
+    expect(await popupElementsHtml(popup, '[role="alert"], [title="Sync to ArchiveBox server"]')).toHaveLength(0);
 
     // The saved badge renders before refresh() finishes its separate tag query.
     // Wait for the actual suggestion before trying the native popup control.

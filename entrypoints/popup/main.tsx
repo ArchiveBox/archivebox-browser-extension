@@ -224,7 +224,6 @@ function ArchiveBoxOverlay() {
   async function refresh(checkServer = false) {
     const config = await getConfig();
     let configured = defaultServers(config)[0] || null;
-    const archivebox_server_url = configured?.server || '';
     const nextActivePage = activePage || await getActivePage();
     // Opening the toolbar popup is itself a save. Gate the first write and
     // server lookup together, before exposing any capture or upload actions.
@@ -271,11 +270,12 @@ function ArchiveBoxOverlay() {
     setDepth(currentSnapshot.depth ?? 0);
     setLocalStatus('saved');
     const receipt = currentSnapshot.remote_copies?.[configured?.id || ''];
-    setRemoteStatus(!archivebox_server_url ? 'unavailable' : receipt ? 'archived' : 'not_archived');
-    setRemoteDetail(archivebox_server_url ? '' : t("Server not configured"));
-    if (!archivebox_server_url) {
-      setOk(false);
-      setStatus(t("Saved locally. Server connection unavailable."));
+    setRemoteStatus(receipt ? 'archived' : 'not_archived');
+    setRemoteDetail('');
+    if (!configured) {
+      // With no destination the local Saved badge is the final receipt.
+      setOk(true);
+      setStatus('');
     } else if (receipt) {
       setOk(true);
       setStatus(submissionMessage(currentSnapshot.depth ?? 0));
@@ -353,7 +353,7 @@ function ArchiveBoxOverlay() {
     await updateSnapshot(currentSnapshot.id, (item) => ({ ...item, tags, depth }));
     setSnapshot({ ...currentSnapshot });
     setLocalStatus('saved');
-    if (!destination().policy.upload_metadata_to_server) return;
+    if (!server?.policy.upload_metadata_to_server) return;
     if (currentSnapshot.remote_copies?.[server_id]?.snapshot_id) {
       try {
         await syncArchiveBoxSnapshotTags(destination(), currentSnapshot.remote_copies![server_id]!.snapshot_id!, previousTags, tags);
@@ -383,7 +383,7 @@ function ArchiveBoxOverlay() {
     await updateSnapshot(currentSnapshot.id, (item) => ({ ...item, depth: nextDepth }));
     setSnapshot({ ...currentSnapshot });
     setLocalStatus('saved');
-    if (!destination().policy.upload_metadata_to_server) return;
+    if (!server?.policy.upload_metadata_to_server) return;
     await sendToArchiveBox(currentSnapshot.url, currentSnapshot.tags, nextDepth, currentSnapshot.id, true);
   }
 
@@ -1263,7 +1263,7 @@ function ArchiveBoxOverlay() {
             <Eye size={15} aria-hidden="true" />
           </button>
         </div>
-        <div className="archivebox-overlay__state-row">
+        {server && <div className="archivebox-overlay__state-row">
           <span className="archivebox-overlay__state-label">{t("Server")}</span>
           <span
             className={`archivebox-overlay__pill archivebox-overlay__pill--${remoteStatus}`}
@@ -1301,11 +1301,11 @@ function ArchiveBoxOverlay() {
               </button>}
             </>
           )}
-        </div>
+        </div>}
       </div>
       </>}
 
-      {(!deleted || ok === false) && <small role={ok === false ? 'alert' : 'status'} className={ok === false ? 'archivebox-overlay__status archivebox-overlay__status--error' : 'archivebox-overlay__status'}>
+      {status && (!deleted || ok === false) && <small role={ok === false ? 'alert' : 'status'} className={ok === false ? 'archivebox-overlay__status archivebox-overlay__status--error' : 'archivebox-overlay__status'}>
         <span />
         {status}
         {statusLink?.status === status ? (
