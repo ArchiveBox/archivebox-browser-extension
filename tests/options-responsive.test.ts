@@ -283,6 +283,11 @@ test('first install offers local and remote setup at phone and desktop widths', 
         'This browser', 'Remote server', 'iOS', 'Android', 'Mac', 'Windows', 'Linux', 'Docker',
       ]);
       await expectPageFits(page);
+      await page.getByRole('link', { name: /Continue without a server/ }).click();
+      await expect(page.getByRole('button', { name: 'Library', exact: true })).toBeVisible();
+      await expect(page.getByText('No saved URLs match this view', { exact: true })).toBeVisible();
+      await expectPageFits(page);
+      await page.goBack();
       await page.getByRole('button', { name: /This browser/ }).click();
       await expect(page.getByLabel('Administrator password')).toBeVisible();
       await expectPageFits(page);

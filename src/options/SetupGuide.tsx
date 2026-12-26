@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Box, Laptop, MemoryStick, Monitor, PanelsTopLeft, Plug, Server, Smartphone, TabletSmartphone, Terminal } from 'lucide-react';
+import { Box, Laptop, Library, MemoryStick, Monitor, PanelsTopLeft, Plug, Server, Smartphone, TabletSmartphone, Terminal } from 'lucide-react';
 import { t } from '@/src/lib/i18n';
 import { localServer } from '@/src/lib/localServer';
 import { getConfig, updateServer } from '@/src/lib/storage';
@@ -17,6 +17,7 @@ const platforms = [
 export function SetupGuide() {
   const [local, setLocal] = useState(location.hash === '#Local');
   const [password, setPassword] = useState('');
+  const [localOnly, setLocalOnly] = useState(false);
   const [token, setToken] = useState('');
   const [relay, setRelay] = useState('wss://vm.archivebox.io/runtime/wisp/');
   const [status, setStatus] = useState('');
@@ -24,7 +25,11 @@ export function SetupGuide() {
   const [ready, setReady] = useState(false);
   const worker = useRef<Worker | null>(null);
   useEffect(() => {
-    void getConfig().then(registry => setToken(registry.servers.find(s => s.server === localServer)?.token || ''));
+    void getConfig().then(registry => {
+      setToken(registry.servers.find(s => s.server === localServer)?.token || '');
+      // Opening the library keeps existing upload destinations unchanged.
+      setLocalOnly(!registry.default_server_ids.length);
+    });
     void browser.storage.local.get('localServerRelay').then(({localServerRelay}) => {
       if (typeof localServerRelay === 'string') setRelay(localServerRelay);
     });
@@ -85,6 +90,10 @@ export function SetupGuide() {
 
   return <main className="setup-guide">
     <h1>{t('Where do you want your data to live?')}</h1>
+    {localOnly && <a className="setup-library" href="options.html">
+      <Library aria-hidden="true" />
+      <span><strong>{t('Continue without a server')}</strong>{t('Save URLs and screenshots in this browser.')}</span>
+    </a>}
     <p>{t('Your server is the device that downloads web pages and stores your archive.')}</p>
     <div className="setup-spec"><Plug size={16}/>{t('On and plugged in most of the time')}</div>
     <div className="setup-spec"><MemoryStick size={16}/>{t('>2 GB RAM (ideally >4 GB) · >50 GB free storage')}</div>

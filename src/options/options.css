@@ -2191,7 +2191,15 @@ code {
   font-size: 16px;
   line-height: 1.4;
 }
-.setup-guide h1 { font-size: 1.65em; line-height: 1.15; }
+.setup-guide h1 { text-wrap: balance; font-size: 1.65em; line-height: 1.15; }
+.setup-library {
+  display: flex; align-items: center; gap: 14px; padding: 16px;
+  background: var(--ab-oxblood); color: white; border-radius: 16px;
+  font-size: 14px; text-decoration: none;
+}
+.setup-library:hover { background: var(--ab-oxblood-2); color: white; }
+.setup-library svg { flex-shrink: 0; }
+.setup-library strong { display: block; font-size: 16px; }
 .setup-guide h2 { font-size: 1.05em; margin-top: 24px; }
 .setup-spec { display: flex; gap: 6px; align-items: center; color: var(--ab-ink-3); font-size: 13px; margin-block: 6px; }
 .setup-spec svg { flex-shrink: 0; }

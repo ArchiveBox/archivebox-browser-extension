@@ -816,6 +816,13 @@ function ScreenshotViewer({ snapshot_id }: { snapshot_id: string }) {
   );
 }
 
+const extensionDetails: Record<string, string> = {
+  chrome: 'https://chromewebstore.google.com/detail/archivebox-exporter/habonpimjphpdnmcfkaockjnffodikoj',
+  edge: 'https://microsoftedge.microsoft.com/addons/detail/archivebox/dmlljpjhnfjgchbkcgheebcffocgooeh',
+  firefox: 'https://addons.mozilla.org/firefox/addon/archivebox-exporter/',
+  safari: 'https://app.archivebox.io/',
+};
+
 export default function OptionsApp() {
   const [, setLanguageLoaded] = useState(false);
 
@@ -3034,7 +3041,7 @@ function OptionsMain() {
       <footer className="footer-links">
         <a href="https://github.com/ArchiveBox/archivebox-browser-extension" target="_blank" rel="noopener noreferrer">{t("Extension documentation")}</a>
         <a href="https://github.com/ArchiveBox/ArchiveBox/wiki" target="_blank" rel="noopener noreferrer">{t("ArchiveBox documentation")}</a>
-        <a href="https://chromewebstore.google.com/detail/archivebox-exporter/habonpimjphpdnmcfkaockjnffodikoj?authuser=0&hl=en" target="_blank" rel="noopener noreferrer">{t("Chrome extension details")}</a>
+        <a href={extensionDetails[import.meta.env.BROWSER]} target="_blank" rel="noopener noreferrer">{t("Extension details")}</a>
         <a href="https://github.com/ArchiveBox/archivebox-browser-extension/issues" target="_blank" rel="noopener noreferrer">{t("Report an issue")}</a>
         <a href="https://zulip.archivebox.io" target="_blank" rel="noopener noreferrer">{t("Support forum")}</a>
       </footer>

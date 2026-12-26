@@ -1432,6 +1432,9 @@ test('native action popup supports local save, tags, depth, captures, navigation
     popup.cdp.close();
     await waitForNoNativePopup(harness);
     popup = await openNativePopup(harness, page);
+    // The popup shell mounts before the active tab and saved capture load.
+    await waitForPopupText(harness, popup, testPageUrl);
+    await waitForPopupDom(harness, popup, 'saved capture', '.archivebox-overlay__pill--saved');
     await clickPopupButtonText(harness, popup, 'MHTML');
     await waitForSavedEntry(
       harness,
