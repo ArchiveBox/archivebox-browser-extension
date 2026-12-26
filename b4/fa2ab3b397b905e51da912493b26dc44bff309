@@ -1,0 +1,21 @@
+src/lib/i18nMessages.ts
+  s_3edee46b0f31d6::t_354a0e1c8b121e 716,1464,2148,2832,3516,4200
+src/options/SetupGuide.tsx
+  s_3edee46b0f31d6::t_f0c821a4b8943c 99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "b4fa2ab3b397b905e51da912493b26dc44bff309",
+  "prompts": {},
+  "sessions": {
+    "s_3edee46b0f31d6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a28380-f9c0-78b0-892c-7fe6b1158a07",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
