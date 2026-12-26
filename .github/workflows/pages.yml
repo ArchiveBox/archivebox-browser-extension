@@ -77,7 +77,7 @@ jobs:
           retention-days: 14
 
       - name: Upload website
-        uses: actions/upload-pages-artifact@v3
+        uses: ArchiveBox/monorepo/.github/actions/upload-pages-artifact@7d61512e2c36462c6d9b504acd006abda8934dd7
         with:
           path: ${{ env.SITE_OUTPUT }}
 
