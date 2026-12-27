@@ -6,6 +6,17 @@ import type { Snapshot } from '../../src/lib/types';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+// Private snapshot files use the browser session, even for an API upload.
+// Keep this cookie out of Chrome so it cannot authenticate extension requests
+// that deliberately exercise invalid or missing credentials.
+export async function replayHeaders(server: string, key: string) {
+  const login = await fetch(`${server}/api/v1/auth/browser_session`, { method: 'POST', headers: { Authorization: `Bearer ${key}` } });
+  expect(login.status).toBe(200);
+  const { cookie, admin_url } = await login.json();
+  expect(new URL(admin_url).origin).toBe(new URL(server).origin);
+  return { Cookie: `${cookie.name}=${cookie.value}` };
+}
+
 export async function launchExtension(permissions: string[] = [], hostPermissions?: string[]) {
   const profile = await mkdtemp(path.join(tmpdir(), 'archivebox-extension-test-'));
   const extensionPath = path.join(profile, 'extension');

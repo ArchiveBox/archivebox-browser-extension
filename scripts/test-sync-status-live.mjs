@@ -2,12 +2,13 @@
 import { expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
-import { launchExtension, readSnapshots, waitForSavedSettings } from '../tests/helpers/extension.ts';
+import { launchExtension, readSnapshots, replayHeaders, waitForSavedSettings } from '../tests/helpers/extension.ts';
 
 const server = process.env.ARCHIVEBOX_TEST_SERVER;
 const keyFile = process.env.ARCHIVEBOX_TEST_KEY_FILE;
 if (!server || !keyFile) throw new Error('Set ARCHIVEBOX_TEST_SERVER and ARCHIVEBOX_TEST_KEY_FILE.');
 const key = (await readFile(keyFile, 'utf8')).trim();
+const headers = await replayHeaders(server, key);
 const evidence = process.env.ARCHIVEBOX_TEST_EVIDENCE;
 if (evidence) await mkdir(evidence, { recursive: true });
 const source = createServer((_request, response) => {
@@ -64,7 +65,7 @@ try {
           for (const part of parts) directory = await directory.getDirectoryHandle(part);
           return [...new Uint8Array(await (await (await directory.getFileHandle(name)).getFile()).arrayBuffer())];
         }, capture.path);
-        const replay = await fetch(`${server}/snapshot/${remote.id}/${plugin}/${capture.path.split('/').at(-1)}`, { headers: { Authorization: `Bearer ${key}` } });
+        const replay = await fetch(`${server}/snapshot/${remote.id}/${plugin}/${capture.path.split('/').at(-1)}`, { headers, redirect: 'error' });
         expect(replay.status).toBe(200);
         expect(Buffer.from(await replay.arrayBuffer())).toEqual(Buffer.from(bytes));
       }

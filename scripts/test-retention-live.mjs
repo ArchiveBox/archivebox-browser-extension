@@ -3,12 +3,13 @@
 import { expect } from '@playwright/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { launchExtension, readSnapshots, waitForSavedSettings } from '../tests/helpers/extension.ts';
+import { launchExtension, readSnapshots, replayHeaders, waitForSavedSettings } from '../tests/helpers/extension.ts';
 
 const server = process.env.ARCHIVEBOX_TEST_SERVER;
 const keyFile = process.env.ARCHIVEBOX_TEST_KEY_FILE;
 if (!server || !keyFile) throw new Error('Set ARCHIVEBOX_TEST_SERVER and ARCHIVEBOX_TEST_KEY_FILE');
 const key = (await readFile(keyFile, 'utf8')).trim();
+const headers = await replayHeaders(server, key);
 const evidence = process.env.ARCHIVEBOX_TEST_EVIDENCE;
 if (evidence) await mkdir(evidence, { recursive: true });
 const api = async route => {
@@ -146,7 +147,7 @@ try {
     const result = remote.archiveresults.find(result => result.id === receipts[kind].archive_result_id);
     expect(result.status).toBe('succeeded');
     for (const path of filePaths(uploaded[kind])) {
-      const response = await fetch(`${server}/snapshot/${remote.id}/${result.plugin}/${path.split('/').at(-1)}`, { headers: { Authorization: `Bearer ${key}` } });
+      const response = await fetch(`${server}/snapshot/${remote.id}/${result.plugin}/${path.split('/').at(-1)}`, { headers, redirect: 'error' });
       expect(response.status).toBe(200);
       const sha256 = createHash('sha256').update(Buffer.from(await response.arrayBuffer())).digest('hex');
       expect(sha256).toBe(before[path]); results.push({ kind, path, sha256 });

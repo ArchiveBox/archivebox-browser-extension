@@ -1,5 +1,5 @@
 import { test } from './helpers/archivebox';
-import { readSnapshots, seedExtensionStorage, seedSnapshots, waitForSavedSettings } from './helpers/extension';
+import { readSnapshots, replayHeaders, seedExtensionStorage, seedSnapshots, waitForSavedSettings } from './helpers/extension';
 import type { Snapshot } from '../src/lib/types';
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { chromium } from '@playwright/test';
@@ -1299,6 +1299,7 @@ test('saved URL sync uploads real local OPFS artifacts', async ({ archivebox }) 
     const entry = (await savedEntries(harness)).find(entry => entry.id === captured.id) as Snapshot;
     const copy = entry.remote_copies![id]!;
     const remote = await archivebox.api('/api/v1/core/snapshot/' + copy.snapshot_id);
+    const headers = await replayHeaders(archivebox.server, archivebox.key);
     for (const kind of ['viewport_screenshot', 'screenshot', 'mhtml'] as const) {
       expect(copy.artifacts?.[kind]?.status).toBe('uploaded');
       const result = remote.archiveresults.find((result: { id: string }) => result.id === copy.artifacts![kind]!.archive_result_id);
@@ -1311,7 +1312,7 @@ test('saved URL sync uploads real local OPFS artifacts', async ({ archivebox }) 
           for (const segment of segments) dir = await dir.getDirectoryHandle(segment);
           return [...new Uint8Array(await (await (await dir.getFileHandle(name)).getFile()).arrayBuffer())];
         }, filePath);
-        const response = await fetch(`${archivebox.server}/snapshot/${remote.id}/${result.plugin}/${filePath.split('/').at(-1)}`, { headers: { Authorization: `Bearer ${archivebox.key}` } });
+        const response = await fetch(`${archivebox.server}/snapshot/${remote.id}/${result.plugin}/${filePath.split('/').at(-1)}`, { headers, redirect: 'error' });
         expect(response.status).toBe(200);
         expect(Buffer.from(await response.arrayBuffer())).toEqual(Buffer.from(local));
       }
