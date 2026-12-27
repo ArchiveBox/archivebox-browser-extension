@@ -1,6 +1,6 @@
 import { confirmManualArchive } from '@/src/lib/manualArchive';
 import { localServer } from '@/src/lib/localServer';
-import { defaultServers, requireServer } from '@/src/lib/server_registry';
+import { defaultServers, requireServer, serverLabel } from '@/src/lib/server_registry';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { Sparkles, LoaderCircle, Check, X, Trash2, Eye, Settings, ExternalLink } from 'lucide-react';
@@ -115,6 +115,7 @@ function ArchiveBoxOverlay() {
   const [remoteStatus, setRemoteStatus] = useState<RemoteArchiveStatus>('not_archived');
   const [remoteDetail, setRemoteDetail] = useState('');
   const [crawlMenuOpen, setCrawlMenuOpen] = useState(false);
+  const [multipleServers, setMultipleServers] = useState(false);
   const [server, setServer] = useState<ServerDestination | null>(null);
   const server_id = server?.id || '';
   const [serverPersonas, setServerPersonas] = useState<Array<{ id: string; name: string }>>([]);
@@ -231,6 +232,7 @@ function ArchiveBoxOverlay() {
     setActivePage(nextActivePage);
     const { currentSnapshot: savedSnapshot } = await getCurrentSnapshot(nextActivePage);
     if (configured) configured = await resolvePersona(configured, savedSnapshot, nextActivePage.tabId);
+    setMultipleServers(config.servers.length > 1);
     setServer(configured);
     let currentSnapshot = savedSnapshot;
     const cached = currentSnapshot.remote_copies?.[configured?.id || ''];
@@ -1264,7 +1266,12 @@ function ArchiveBoxOverlay() {
           </button>
         </div>
         {server && <div className="archivebox-overlay__state-row">
-          <span className="archivebox-overlay__state-label">{t("Server")}</span>
+          {/* Changing the destination in this popup would submit the current
+              page to the new server. Switch in Settings before the next save. */}
+          {multipleServers ? <a className="archivebox-overlay__state-label" title={server.server}
+            href={browser.runtime.getURL('/options.html') + '#Configuration'} target="_blank" rel="noreferrer">
+            {serverLabel(server)}
+          </a> : <span className="archivebox-overlay__state-label">{t("Server")}</span>}
           <span
             className={`archivebox-overlay__pill archivebox-overlay__pill--${remoteStatus}`}
             title={remoteDetail || undefined}

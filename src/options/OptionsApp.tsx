@@ -1,4 +1,5 @@
 import { confirmManualArchive, manualArchiveReview } from '@/src/lib/manualArchive';
+import { ServerDiscovery } from './ServerDiscovery';
 import { SetupGuide } from './SetupGuide';
 import { UrlRules } from './UrlRules';
 import { localServer } from '@/src/lib/localServer';
@@ -1336,6 +1337,8 @@ function OptionsMain() {
       if (patch.server?.trim() === '' && id) await removeServer(id);
       else await updateServer(id, patch);
       if (patch.server !== undefined) {
+        setServerStatus({ kind: 'idle', text: '' });
+        setApiStatus({ kind: 'idle', text: '' });
         // A saved address can select a different server ID. Publish that
         // identity before the key field re-enables, not in a later effect.
         const { servers, active_server_id, default_server_ids, server_policies } = await getConfig();
@@ -2740,7 +2743,9 @@ function OptionsMain() {
           {import.meta.env.BROWSER === 'safari' && (
             <p className="help-text">{t('The extension uses the ArchiveBox app server registry until you save a connection here. Cookie sync permissions are configured separately for each server.')}</p>
           )}
-          <a href="options.html?setup">{t('Set up ArchiveBox')}</a>
+          <ServerDiscovery saved={config.servers} active={archiveboxServerBaseUrl} disabled={savingServer}
+            connected={Boolean(archiveboxServerBaseUrl) && (serverStatus.kind === 'success' || apiStatus.kind === 'success')}
+            select={address => saveServer({ server: address })} />
           {archiveboxServerBaseUrl === localServer && <a href="options.html?setup#Local" target="_blank" rel="noreferrer">{t('Open local server')}</a>}
           <Field label={t("ArchiveBox Server URL")}>
             <input dir="ltr" aria-label={t("ArchiveBox Server URL")} disabled={savingServer} value={serverDraft ?? server?.server ?? ''} onChange={(event) => setServerDraft(event.currentTarget.value)} onBlur={async () => { if (serverDraft !== null) { await saveServer({ server: serverDraft }); setServerDraft(null); } }} placeholder={t("http://localhost:5797 or https://archivebox.example.com")} />

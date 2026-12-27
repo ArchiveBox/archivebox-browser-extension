@@ -112,10 +112,13 @@ function serverHostPermissionPattern(serverUrl: string): string {
   return `${url.protocol}//${url.hostname}/*`;
 }
 
-export async function requestServerHostPermission(serverUrl: string): Promise<void> {
-  requireHttpServerUrl(serverUrl);
-  if (new URL(serverUrl).origin === localServer) return;
-  const origins = [serverHostPermissionPattern(serverUrl)];
+export async function requestServerHostPermission(serverUrl: string | string[]): Promise<void> {
+  // Browser permission prompts must start in the click handler. Ask for just
+  // the selected hosts in one prompt before checking their ArchiveBox APIs.
+  const urls = Array.isArray(serverUrl) ? serverUrl : [serverUrl];
+  urls.forEach(requireHttpServerUrl);
+  const origins = [...new Set(urls.filter(url => new URL(url).origin !== localServer).map(serverHostPermissionPattern))];
+  if (!origins.length) return;
   const granted = await browser.permissions.request({ origins }).catch(() => false);
   if (!granted && await browser.permissions.contains({ origins }).catch(() => false)) return;
   if (!granted) {
@@ -670,6 +673,38 @@ export async function syncArchiveBoxSnapshotTags(server: ServerConfiguration,
       tag_name: tag,
     });
   }
+}
+
+export async function findArchiveBoxServers(hosts: string[], signal: AbortSignal): Promise<string[]> {
+  const origins = [...new Set(hosts.map(host => {
+    const explicit = host.includes('://');
+    const ipv6 = !explicit && !host.startsWith('[') && host.split(':').length > 2;
+    const url = new URL(explicit ? host : ipv6 ? `http://[${host}]` : `http://${host}`);
+    if (url.username || url.password || url.hostname.includes('*') || url.search || url.hash || url.pathname !== '/') {
+      throw new Error(t('Enter a valid http:// or https:// server URL'));
+    }
+    if (!explicit && (ipv6 || host.endsWith(']') || !host.includes(':'))) url.port = '5797';
+    return url.origin;
+  }))];
+  await requestServerHostPermission(origins);
+  // Check the same API capabilities as the native clients. Discovery never
+  // sends sign-in cookies or API keys, even to a previously saved address.
+  const results = await Promise.all(origins.map(async origin => {
+    try {
+      const response = await serverFetch(`${origin}/api/v1/openapi.json`, {
+        credentials: 'omit', redirect: 'error', cache: 'no-store',
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      });
+      if (!response.ok) return false;
+      const schema = await response.json();
+      const paths = Object.keys(schema.paths);
+      return /archivebox/i.test(schema.info.title) &&
+        ['/cli/add', '/auth/check_api_token'].every(route => paths.some(path => path.endsWith(route)));
+    } catch {
+      return false;
+    }
+  }));
+  return origins.filter((_, index) => results[index]);
 }
 
 export async function testServerUrl(serverUrl: string): Promise<void> {

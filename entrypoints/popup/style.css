@@ -656,6 +656,14 @@ button.archivebox-overlay__tag-chip {
   color: var(--popup-muted);
 }
 
+a.archivebox-overlay__state-label {
+  max-width: 112px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-underline-offset: 2px;
+}
+
 .archivebox-overlay__pill {
   flex-wrap: nowrap;
   display: inline-flex;

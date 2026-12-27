@@ -1,6 +1,6 @@
 /** Real-browser gallery. Run after pnpm build; never writes extension state fixtures. */
 import { expect } from '@playwright/test';
-import { launchExtension } from '../tests/helpers/extension.ts';
+import { launchExtension, waitForSavedSettings } from '../tests/helpers/extension.ts';
 import { withArchiveBox } from '../tests/helpers/archivebox.ts';
 import { chromeStoreKey } from './chrome-web-store.mjs';
 import { createHash } from 'node:crypto';
@@ -11,7 +11,8 @@ import { createServer } from 'node:http';
 import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '..');
-const output = path.join(root, 'docs/site/screenshots');
+const tailscale = process.argv.includes('--tailscale');
+const output = process.env.ARCHIVEBOX_TEST_CAPTURE_DIR || path.join(root, tailscale ? 'tmp/tailscale' : 'docs/site/screenshots');
 const profile = await mkdtemp(path.join(tmpdir(), 'archivebox-gallery-'));
 const staging = path.join(profile, 'screenshots');
 const articleUrl = 'https://science.nasa.gov/missions/webb/nasas-webb-takes-star-filled-portrait-of-pillars-of-creation/';
@@ -76,7 +77,7 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
   // Capturing a background tab can stall Chromium's compositor on Linux.
   await page.bringToFront();
   await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
-  const viewportOnly = ['saved-urls', 'edit-tags', 'export-menu'].includes(id);
+  const viewportOnly = id.startsWith('tailscale-') || ['saved-urls', 'edit-tags', 'export-menu'].includes(id);
   const popupScreen = id.startsWith('popup') ? await page.context().newCDPSession(page) : null;
   for (const size of sizes) {
     await page.setViewportSize({ width: size.width, height: size.height });
@@ -108,12 +109,104 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
   if (existing >= 0) screenshots[existing] = entry; else screenshots.push(entry);
   console.log(`Captured ${id} (${sizes.length} viewports)`);
 }
-try {
+async function captureTailscale(page, local) {
+  const { ARCHIVEBOX_TEST_USERNAME: username, ARCHIVEBOX_TEST_PASSWORD: password,
+    ARCHIVEBOX_TEST_MONOREPO: monorepo, ARCHIVEBOX_TEST_DOCKER_URL: url } = process.env;
+  const target = new URL(url);
+  if (!username || !password || !monorepo || target.origin !== url.replace(/\/$/, '') ||
+      !/^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d+\.\d+$/.test(target.hostname)) throw Error('Expected a disposable Tailscale peer from with_tailscale.py');
+  const remote = target.origin;
+  const source = 'src/options/ServerDiscovery.tsx';
+  await page.goto(`chrome-extension://${harness.id}/options.html#Configuration`);
+  const button = name => page.getByRole('button', { name, exact: true });
+  const address = page.getByLabel('ArchiveBox Server URL', { exact: true });
+  const key = page.getByLabel('API Key', { exact: true });
+  async function setField(field, value) {
+    await field.fill(value);
+    await field.blur();
+    await waitForSavedSettings(page);
+  }
+  if (local) await setField(address, local.server);
+  await button('Enter addresses').click();
+  await page.getByLabel('Server hostnames or IP addresses').fill(remote);
+  const request = page.waitForRequest(remote + '/api/v1/openapi.json');
+  await button('Search').click();
+  const headers = await (await request).allHeaders();
+  for (const name of ['authorization', 'cookie', 'x-archivebox-api-key']) expect(headers[name]).toBeUndefined();
+  await expect(button('Use server')).toBeVisible();
+  await capture(page, 'tailscale-discovery', 'Find ArchiveBox servers', source);
+  await button('Use server').click();
+  await waitForSavedSettings(page);
+  await expect(address).toHaveValue(remote);
+  await button('Show QR code').click();
+  await expect(page.locator('.server-result figure svg')).toBeVisible();
+  await capture(page, 'tailscale-qr', 'Connect another device', source);
+  await button('Hide QR code').click();
+  const auth = await page.request.post(remote + '/api/v1/auth/get_api_token', { data: { username, password }, maxRedirects: 0 });
+  if (!auth.ok()) throw Error('Could not sign in to the Docker server');
+  const { token } = await auth.json();
+  if (!token) throw Error('Missing Docker API key');
+  await setField(key, token);
+  if (local) {
+    await button('Localhost').click();
+    await waitForSavedSettings(page);
+    await expect(address).toHaveValue(local.server);
+    expect(await key.inputValue() === '').toBe(true);
+    await setField(key, local.key);
+    await button(target.host).click();
+    await waitForSavedSettings(page);
+    await page.reload();
+    await expect(address).toHaveValue(remote);
+    expect(await key.inputValue() === token).toBe(true);
+  }
+  await page.setViewportSize(sizes[0]);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await button('Test').first().click();
+  await expect(page.getByText('Server is reachable', { exact: true })).toBeVisible();
+  await button('Test').nth(1).click();
+  await expect(page.getByText(/API key is valid:/)).toBeVisible();
+  if (local) await capture(page, 'tailscale-servers', 'Switch between Localhost and Tailscale', source);
+  const listing = await page.request.get(remote + '/api/v1/core/snapshots?limit=1', { headers: { 'X-ArchiveBox-API-Key': token }, maxRedirects: 0 });
+  expect(listing.status()).toBe(200);
+  expect(Array.isArray((await listing.json()).items)).toBe(true);
+
+  const opened = page.waitForEvent('popup');
+  await button('Login').click();
+  const admin = await opened;
+  await admin.waitForURL(remote + '/admin/login/');
+  const form = admin.locator('#login-form');
+  await form.locator('[name="username"]').fill(username);
+  await form.locator('[name="password"]').fill(password);
+  await form.locator('[type="submit"]').click();
+  await admin.waitForURL(u => u.origin === remote && !u.pathname.includes('/login/'));
+  await admin.goto(remote + '/admin/core/snapshot/grid/', { waitUntil: 'domcontentloaded' });
+  await expect(admin).toHaveURL(remote + '/admin/core/snapshot/grid/');
+  await admin.locator('#changelist-search [role="combobox"]').waitFor();
+  await capture(admin, 'tailscale-web', 'ArchiveBox over Tailscale', 'src/options/OptionsApp.tsx', '/admin/core/snapshot/grid/');
+  // Start Agent in the desktop layout. Mobile collapses the navigation
+  // containing the visible session button the live probe waits for.
+  await admin.setViewportSize(sizes[0]);
+  await admin.goto(remote + '/admin/agent/', { waitUntil: 'domcontentloaded' });
+  await expect(admin).toHaveURL(remote + '/admin/agent/');
+  const welcome = admin.locator('#opencode-agent-welcome-dismiss');
+  if (await welcome.isVisible()) await welcome.click();
+  const agent = admin.frameLocator('iframe[title="OpenCode Agent"]');
+  await agent.getByRole('button', { name: 'New session', exact: true }).first().waitFor({ timeout: 120000 });
+  await admin.waitForFunction(() => document.querySelector('iframe[title="OpenCode Agent"]')?.contentDocument?.body?.innerText.trim());
+  expect(await admin.evaluate(await readFile(path.join(monorepo, 'bin/check_tailscale.js'), 'utf8'))).toBe('ok');
+  await capture(admin, 'tailscale-agent', 'Agent over Tailscale', 'src/options/OptionsApp.tsx', '/admin/agent/');
+}
+
+async function captureGallery() {
   harness = await launchExtension(['cookies', 'tabs', 'scripting', 'history', 'bookmarks'], ['<all_urls>']);
   const { context, id } = harness;
   const page = await context.newPage();
   page.setDefaultTimeout(15000);
   await page.setViewportSize(sizes[0]);
+  if (tailscale) {
+    if (process.argv.includes('--localhost')) return withArchiveBox(local => captureTailscale(page, local));
+    return captureTailscale(page);
+  }
   await page.goto(`chrome-extension://${id}/options.html`);
   await page.evaluate(async bookmarks => {
     const folder = await chrome.bookmarks.create({ title: 'Public web reading list' });
@@ -289,6 +382,20 @@ try {
       console.warn(`::warning::${title} ${reason}; retained its capture from ${screenshots.at(-1).capturedAt}`);
     } finally {
       await store.close();
+    }
+  }
+}
+
+try {
+  await captureGallery();
+  if (process.argv.includes('--include-tailscale')) {
+    const previous = path.join(root, 'tmp/tailscale');
+    const gallery = JSON.parse(await readFile(path.join(previous, 'manifest.json'), 'utf8'));
+    expect(gallery.revision).toBe(process.env.GITHUB_SHA);
+    expect(gallery.screenshots.map(item => item.id)).toEqual(['tailscale-discovery', 'tailscale-qr', 'tailscale-servers', 'tailscale-web', 'tailscale-agent']);
+    for (const entry of gallery.screenshots) {
+      for (const { file } of entry.images) await cp(path.join(previous, file), path.join(staging, file));
+      screenshots.push(entry);
     }
   }
   const version = JSON.parse(await readFile(path.join(root, 'package.json'), 'utf8')).version;
