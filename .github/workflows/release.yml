@@ -33,6 +33,11 @@ concurrency:
   group: browser-store-release
   cancel-in-progress: false
 
+env:
+  # Use a separate key pair to identify AWS activity from this repository.
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_ARCHIVEBOX_BROWSER_EXTENSION }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_ARCHIVEBOX_BROWSER_EXTENSION }}
+
 jobs:
   inspect:
     if: >-
@@ -477,4 +482,6 @@ jobs:
       source_sha: ${{ needs.package.outputs.release_sha }}
       artifact_name: store-packages-${{ needs.package.outputs.version }}
     secrets:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_ARCHIVEBOX_BROWSER_EXTENSION }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_ARCHIVEBOX_BROWSER_EXTENSION }}
       release_token: ${{ secrets.RELEASE_GH_TOKEN }}

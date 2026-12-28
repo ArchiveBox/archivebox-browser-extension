@@ -13,6 +13,11 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # Use a separate key pair to identify AWS activity from this repository.
+  AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID_ARCHIVEBOX_BROWSER_EXTENSION }}
+  AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY_ARCHIVEBOX_BROWSER_EXTENSION }}
+
 jobs:
   build:
     name: Typecheck and package (${{ matrix.browser }}${{ matrix.shard && format(', {0}/2', matrix.shard) || '' }})
