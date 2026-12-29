@@ -2300,3 +2300,20 @@ code {
   .rule-heading [role="tab"] { min-height: 34px; }
   .rule-editor textarea, .rule-presets input[type="search"] { font-size: 16px; }
 }
+
+.cookies-panel .toolbar.cookie-source {
+  background: #edfbf1;
+  border: 1px solid #82c995;
+  border-radius: 8px;
+  color: #14532d;
+  padding: 12px;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.cookies-panel .cookie-source button {
+  color: white;
+  background: var(--ab-moss);
+  border-color: var(--ab-moss);
+  white-space: normal;
+}
+.cookies-panel .cookie-source button:hover { background: #166534; }

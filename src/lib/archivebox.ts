@@ -4,7 +4,7 @@ import { resolvePersona } from './personaSelection';
 import { getSnapshot, updateSnapshot, updateSnapshots } from './models';
 import { t } from './i18n';
 import { archiveBoxServerUrlMatches, isArchiveablePageUrl } from './archiveboxUrlExclusions';
-import type { AgentTaskReceipt, ArchiveSubmissionReceipt, SubmissionReceipt, ArchiveDepth, ServerConfiguration, ServerDestination, Snapshot } from './types';
+import type { CaptureEdit, RemoteCopy, AgentTaskReceipt, ArchiveSubmissionReceipt, SubmissionReceipt, ArchiveDepth, ServerConfiguration, ServerDestination, Snapshot } from './types';
 
 export { archiveBoxServerUrlMatches, isArchiveablePageUrl } from './archiveboxUrlExclusions';
 
@@ -213,7 +213,8 @@ export async function addToArchiveBox(
         const previous = snapshot.remote_copies?.[server.id];
         return { ...snapshot, remote_copies: { ...snapshot.remote_copies, [server.id]: {
           ...previous,
-          status: 'accepted', submitted_at, submitted_to: archiveboxServerUrl,
+          supports_crawl_edits: !result.legacy && result.supports_crawl_edits === true,
+          status: 'accepted', submitted_at, submitted_to: archiveboxServerUrl, depth, tags,
           artifacts: previous ? previous.artifacts : {},
           owned_crawl_id: previous?.owned_crawl_id || (previous?.snapshot_crawl_id === previous?.crawl_id ? previous?.crawl_id : undefined),
           ...(result.crawl_id ? { crawl_id: result.crawl_id } : {}), persona: server.persona,
@@ -235,20 +236,8 @@ export async function addToArchiveBox(
       throw new Error(t("This ArchiveBox server does not support persona cookie sync. Select a profile without cookies to submit URLs using the server's own settings, or upgrade the server to use this persona."));
     }
 
-    if (supportsApi && persona) {
-      const { getCookieSyncStates, syncPersonaCookies } = await import('./cookieSync');
-      // A failed refresh keeps retrying in the background and is shown in settings.
-      // The server keeps this persona's last synced login, so archiving proceeds.
-      const synced = await syncPersonaCookies(server, persona.id).catch(async (error: unknown) => {
-        if (!(await getCookieSyncStates())[`${server.id}:${persona.id}`]?.last_synced_at) throw error;
-        console.warn(`ArchiveBox: archiving with the last synced ${persona.name} profile: ${error instanceof Error ? error.message : String(error)}`);
-        return true;
-      });
-      if (!synced && Object.keys(persona.cookies).length) {
-        throw new Error(t("Sync this persona to the configured server before archiving with its cookies."));
-      }
-    }
-
+    // A URL submission uses the server's existing persona. A stale local
+    // profile must never trigger a background refresh just because we save.
     if (supportsApi && token) {
       const response = await fetchWithTimeout(`${archiveboxServerUrl}/api/v1/cli/add`, {
         headers: apiHeaders(token),
@@ -271,7 +260,7 @@ export async function addToArchiveBox(
         const data = await response.json().catch(() => null) as {
           success?: boolean;
           errors?: unknown[];
-          result?: { crawl_id?: string; queued_urls?: string[] };
+          result?: { crawl_id?: string; queued_urls?: string[]; supports_crawl_edits?: boolean };
         } | null;
         if (data?.success !== true || !Array.isArray(data.errors) || data.errors.length
           || typeof data.result?.crawl_id !== 'string' || !data.result.crawl_id.trim()
@@ -279,7 +268,8 @@ export async function addToArchiveBox(
           || (!options.requireBatchApi && !archiveableUrls.every((url) => data.result!.queued_urls!.includes(url)))) {
           throw new Error(t("ArchiveBox did not confirm that the URLs were added. Open the server's Add URLs page to check the form errors."));
         }
-        const receipt: SubmissionReceipt = { server_id: server.id, crawl_id: data.result.crawl_id, queued_urls: data.result.queued_urls };
+        const receipt: SubmissionReceipt = { server_id: server.id, crawl_id: data.result.crawl_id, queued_urls: data.result.queued_urls,
+          supports_crawl_edits: data.result.supports_crawl_edits === true };
         await recordSubmission(receipt);
         return receipt;
       }
@@ -327,15 +317,18 @@ export async function addToArchiveBox(
   });
 }
 
-export async function getServerPersonas(server: ServerConfiguration): Promise<Array<{ id: string; name: string }>> {
+export type ServerPersona = { id: string; name: string; site_cookie_count?: number | null; config?: { BROWSER_EXTENSION_SYNCED_AT?: string } };
+
+export async function getServerPersonas(server: ServerConfiguration, site?: string): Promise<ServerPersona[]> {
   await ensureServerHostPermission(server.server);
-  const items: Array<{ id: string; name: string }> = [];
+  const items: ServerPersona[] = [];
+  const query = site ? '&site=' + encodeURIComponent(site) : '';
   while (true) {
-    const response = await serverFetch(`${serverBaseUrl(server.server)}/api/v1/personas/personas?offset=${items.length}`, {
+    const response = await serverFetch(`${serverBaseUrl(server.server)}/api/v1/personas/personas?offset=${items.length}${query}`, {
       headers: apiHeaders(server.token), redirect: 'error', credentials: 'include',
     });
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    const page = await response.json() as { items: Array<{ id: string; name: string }>; total_items: number };
+    const page = await response.json() as { items: ServerPersona[]; total_items: number };
     items.push(...page.items);
     if (items.length >= page.total_items) return items;
     if (!page.items.length) throw new Error(t('Server returned an incomplete persona list.'));
@@ -375,7 +368,17 @@ export async function syncArchiveBoxSnapshotMetadata(server: ServerConfiguration
   return await response.json().catch(() => ({})) as ArchiveBoxSnapshotMetadataResponse;
 }
 
-export async function removeFromArchiveBox(server: ServerConfiguration, snapshot: Snapshot): Promise<void> {
+export async function deleteSubmittedCrawl(server: ServerConfiguration, crawlId: string) {
+  const base = serverBaseUrl(server.server);
+  const response = await serverFetch(`${base}/api/v1/crawls/crawl/${encodeURIComponent(crawlId)}`, {
+    headers: apiHeaders(server.token), method: 'DELETE', redirect: 'error', credentials: 'include', mode: 'cors',
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+  const data = await response.json() as { success: boolean; crawl_id: string };
+  if (data.success !== true || data.crawl_id !== crawlId) throw new Error(t('Server did not confirm removal.'));
+}
+
+async function deleteRemoteCapture(server: ServerConfiguration, snapshot: Snapshot): Promise<void> {
   const copy = snapshot.remote_copies?.[server.id];
   const archiveboxServerUrl = serverBaseUrl(server.server);
   await ensureServerHostPermission(archiveboxServerUrl);
@@ -383,12 +386,7 @@ export async function removeFromArchiveBox(server: ServerConfiguration, snapshot
 
   let response: Response;
   if (copy.crawl_id) {
-    response = await serverFetch(`${archiveboxServerUrl}/api/v1/crawls/crawl/${encodeURIComponent(copy.crawl_id)}`, {
-      headers: apiHeaders(server.token), method: 'DELETE', redirect: 'error', credentials: 'include', mode: 'cors',
-    });
-    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    const data = await response.json() as { success: boolean; crawl_id: string };
-    if (data.success !== true || data.crawl_id !== copy.crawl_id) throw new Error(t('Server did not confirm removal.'));
+    await deleteSubmittedCrawl(server, copy.crawl_id);
   } else if (copy.snapshot_id) {
     const snapshotResponse = await serverFetch(`${archiveboxServerUrl}/api/v1/core/snapshot/${encodeURIComponent(copy.snapshot_id)}?with_archiveresults=false`, {
       headers: apiHeaders(server.token), credentials: 'include', redirect: 'error', mode: 'cors', cache: 'no-store',
@@ -407,6 +405,11 @@ export async function removeFromArchiveBox(server: ServerConfiguration, snapshot
   } else {
     throw new Error(t('No server-owned crawl or snapshot ID for this submission.'));
   }
+}
+
+export async function removeFromArchiveBox(server: ServerConfiguration, snapshot: Snapshot): Promise<void> {
+  await deleteRemoteCapture(server, snapshot);
+  const copy = snapshot.remote_copies![server.id]!;
   await updateSnapshot(snapshot.id, (item) => {
     const current = item.remote_copies?.[server.id];
     if (!current || current.crawl_id !== copy.crawl_id || current.snapshot_id !== copy.snapshot_id) return item;
@@ -645,6 +648,124 @@ async function postArchiveBoxApi(server: ServerConfiguration, path: string, body
   if (!response.ok) {
     throw new Error(`HTTP ${response.status}: ${response.statusText}`);
   }
+}
+
+function sameTags(actual: string[], expected: string[]) {
+  const names = (tags: string[]) => [...new Set(tags.map(tag => tag.trim().toLowerCase()).filter(Boolean))].sort();
+  return JSON.stringify(names(actual)) === JSON.stringify(names(expected));
+}
+
+// 0.9.77 and rc113–rc115 accept unknown fields with HTTP 200 but apply
+// tags only to future snapshots. Patch those already created by this crawl too.
+// Remove after ArchiveBox >=1.0.0 has been released for more than one year.
+async function updateLegacyTags(request: (path: string, body?: object) => Promise<any>, crawl: string, tags: string[]) {
+  const id = encodeURIComponent(crawl);
+  const result = await request('crawls/crawl/' + id, { tags });
+  if (result.id !== crawl || !sameTags(result.tags_str.split(','), tags)) throw new Error(t("Sync failed"));
+  let offset = 0;
+  while (true) {
+    const page = await request('core/snapshots?crawl_id=' + id + '&limit=100&offset=' + offset);
+    for (const item of page.items) {
+      if (!item.id || item.crawl_id !== crawl) throw new Error(t("Sync failed"));
+      if (sameTags(item.tags, tags)) continue;
+      const saved = await request('core/snapshot/' + encodeURIComponent(item.id), { tags });
+      if (saved.id !== item.id || saved.crawl_id !== crawl || !sameTags(saved.tags, tags)) throw new Error(t("Sync failed"));
+    }
+    offset += page.items.length;
+    if (offset >= page.total_items) return;
+    if (!page.items.length) throw new Error(t("Sync failed"));
+  }
+}
+
+export async function updateSubmittedCrawl(server: ServerConfiguration, url: string, copy: RemoteCopy,
+  edit: { tags: string[] } | { max_depth: ArchiveDepth; persona?: string },
+) {
+  const base = serverBaseUrl(server.server);
+  // ONLY_NEW may point at a different crawl. Never delete the owner
+  // inferred from a URL lookup, or an entire batch to edit one URL.
+  if (!copy.crawl_id || copy.submitted_to !== base || !server.token) throw new Error(t("Saved snapshot not found."));
+  const request = async (path: string, body?: object) => {
+    const response = await serverFetch(base + '/api/v1/' + path, {
+      method: body ? 'PATCH' : 'GET', headers: apiHeaders(server.token), redirect: 'error',
+      body: body && JSON.stringify(body), cache: 'no-store',
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    return response.json();
+  };
+  const path = 'crawls/crawl/' + encodeURIComponent(copy.crawl_id);
+  const crawl = await request(path);
+  if (crawl.id !== copy.crawl_id || crawl.urls.trim() !== url) throw new Error(t("Saved snapshot not found."));
+  if (copy.supports_crawl_edits) {
+    const result = await request(path, {
+      ...edit,
+      delete_existing_snapshots: null, update_existing_snapshots: true, status: 'started',
+    });
+    if (result.id !== copy.crawl_id || typeof result.delete_existing_snapshots !== "boolean" ||
+        !result.update_existing_snapshots || !['queued', 'started'].includes(result.status) ||
+        ('tags' in edit ? !sameTags(result.tags_str.split(','), edit.tags)
+          : result.max_depth !== edit.max_depth || (edit.persona && result.persona_name !== edit.persona))) throw new Error(t("Sync failed"));
+    return result.delete_existing_snapshots ? 'replaced' : 'updated';
+  }
+
+  // 0.9.77 and rc113–rc115 ignore depth/persona PATCH. Delete first:
+  // a failed POST must not leave a wrong-persona capture publicly accessible.
+  // Remove after ArchiveBox >=1.0.0 has been released for more than one year.
+  if ('tags' in edit) {
+    await updateLegacyTags(request, copy.crawl_id, edit.tags);
+    return 'updated';
+  }
+  await deleteSubmittedCrawl(server, copy.crawl_id);
+  return 'recreate';
+}
+
+export async function editSubmittedCapture(server: ServerDestination | undefined, snapshotId: string, edit: CaptureEdit) {
+  // Serialize with delivery and re-read the receipt inside the lock so rapid
+  // edits cannot target an old crawl or overwrite another server's settings.
+  return navigator.locks.request(`archivebox-delivery:${snapshotId}`, async () => {
+    const snapshot = await getSnapshot(snapshotId);
+    if (!snapshot) throw new Error(t("Saved snapshot not found."));
+    const serverId = server?.id ?? "";
+    const copy = snapshot.remote_copies?.[serverId];
+    const current = copy?.tags ?? snapshot.tags;
+    if ('tag' in edit && current.includes(edit.tag) === edit.add) return false;
+    const tags = 'tag' in edit ? (edit.add ? [...current, edit.tag] : current.filter(tag => tag !== edit.tag)) : current;
+    const depth = 'depth' in edit ? edit.depth : copy?.depth ?? snapshot.depth ?? 0;
+    const persona = 'persona' in edit ? edit.persona : undefined;
+    let replaced = false;
+    let recreate = false;
+    if (server?.policy.upload_metadata_to_server && (copy || !('tag' in edit))) {
+      if (!copy) throw new Error(t("Saved snapshot not found."));
+      await ensureServerHostPermission(server.server);
+      const result = await updateSubmittedCrawl(server, snapshot.url, copy,
+        'tag' in edit ? { tags } : { max_depth: depth, persona });
+      replaced = result !== 'updated';
+      recreate = result === 'recreate';
+    }
+    const selected = persona ?? (recreate ? copy?.persona ?? 'Default' : undefined);
+    const updated = await updateSnapshot(snapshotId, item => {
+      const stored = item.remote_copies?.[serverId];
+      if (stored?.crawl_id !== copy?.crawl_id) throw new Error(t("Sync failed"));
+      // Drop the old receipt and persist the new choice in one write. Closing
+      // and reopening the popup must never auto-submit the previous persona.
+      const copies = { ...item.remote_copies };
+      if (recreate) delete copies[serverId];
+      return {
+        ...item, tags, depth,
+        ...(selected ? { persona_overrides: { ...item.persona_overrides, [serverId]: selected } } : {}),
+        ...(recreate ? { remote_copies: copies } : stored ? { remote_copies: { ...copies, [serverId]: {
+          ...stored, depth, tags, ...(persona ? { persona } : {}),
+          ...(replaced ? { submitted_at: new Date().toISOString(), delivery_error: undefined,
+            agent_task: undefined, artifacts: {}, snapshot_id: undefined,
+            snapshot_crawl_id: undefined, owned_crawl_id: undefined, status: 'accepted' as const } : {}),
+        } } } : {}),
+      };
+    });
+    if (!updated) throw new Error(t("Saved snapshot not found."));
+    if (recreate && server) {
+      await addToArchiveBox({ ...server, persona: selected ?? "Anonymous" }, [snapshot.url], tags, depth, false, false, [snapshotId], false);
+    }
+    return replaced;
+  });
 }
 
 export async function syncArchiveBoxSnapshotTags(server: ServerConfiguration,

@@ -425,7 +425,9 @@ button.archivebox-overlay__tag-chip {
   white-space: nowrap;
 }
 
-.archivebox-overlay__capture-button--saved {
+.archivebox-overlay__capture-button--saved,
+.archivebox-overlay__persona[data-status="synced"] > button,
+.archivebox-overlay__persona[data-status="synced"] .archivebox-overlay__persona-menu label:has(:checked) {
   border-color: #b7dfc7;
   background: #e8f7ee;
   color: #17683a;
@@ -901,9 +903,10 @@ button.archivebox-overlay__tag-chip {
   z-index: 5;
   top: calc(100% + 5px);
   inset-inline-end: 0;
-  width: 240px;
-  max-width: calc(100vw - 22px);
-  max-height: 180px;
+  width: 318px;
+  color-scheme: light;
+  max-width: calc(100vw - 52px);
+  max-height: 256px;
   overflow: auto;
   background: var(--popup-surface);
   border: 1px solid var(--popup-border);
@@ -911,14 +914,88 @@ button.archivebox-overlay__tag-chip {
   box-shadow: 0 6px 18px #30282620;
   padding: 4px;
 }
+.archivebox-overlay__persona > button {
+  height: auto;
+  min-height: 30px;
+}
+.archivebox-overlay__persona .archivebox-overlay__persona-name {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+@media (min-width: 481px) {
+  .archivebox-overlay__header:not(:has(.archivebox-overlay__capture-button:nth-child(3))) {
+    grid-template-columns: minmax(0, 1fr) max-content minmax(70px, 168px) 30px;
+  }
+}
+.archivebox-overlay__persona:is([data-status="syncing"], [data-status="restarting"]) > button,
+.archivebox-overlay__persona:is([data-status="syncing"], [data-status="restarting"]) .archivebox-overlay__persona-menu label {
+  border-color: #ddc38f;
+  background: #fff8e6;
+  color: #68470c;
+}
+.archivebox-overlay__persona:is([data-status="missing"], [data-status="failed"]) > button,
+.archivebox-overlay__persona:is([data-status="missing"], [data-status="failed"]) .archivebox-overlay__persona-menu label:not(:has(:checked)) {
+  color: #9d2029;
+  border-color: #edb9bd;
+  background: #fff0f0;
+}
+.archivebox-overlay__persona-menu label {
+  color: #241b1b;
+  background: var(--popup-surface);
+  font: 500 12px/1.4 system-ui, sans-serif;
+  text-wrap: balance;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid var(--popup-border);
+  cursor: pointer;
+}
+.archivebox-overlay__persona-menu input[type="checkbox"] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--popup-accent);
+}
+
+.archivebox-overlay__persona-menu button > span:first-child { overflow-wrap: anywhere; }
+.archivebox-overlay__persona-menu button > span[aria-hidden] { grid-column: 3; text-align: center; }
+.archivebox-overlay__persona-menu time { margin-inline-start: auto; }
+.archivebox-overlay__state-row select, .archivebox-overlay__deleted select {
+  min-width: 0;
+  max-width: 160px;
+  padding: 3px;
+  border: 1px solid var(--popup-border);
+  border-radius: 4px;
+  background: var(--popup-surface);
+  color: inherit;
+}
+.archivebox-overlay__cookie-count {
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: #efeae7;
+  color: #594c49;
+  font: 500 11px/1.35 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.archivebox-overlay__persona-menu button small { color: var(--popup-muted); }
+.archivebox-overlay__persona-menu button[aria-pressed="true"] { font-weight: 600; }
 .archivebox-overlay__persona-menu button {
-  display: block;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content 14px;
+  align-items: center;
+  gap: 6px;
   width: 100%;
   border: 0;
   border-radius: 4px;
   padding: 6px 8px;
   text-align: start;
   background: transparent;
+  color: #1d1d1d;
   cursor: pointer;
 }
 .archivebox-overlay__persona-menu button:hover {

@@ -4,7 +4,7 @@ import { copySiteCookiesToPersona, handleActionMenu, rebuildActionMenus, saveCur
 import { defaultServers, requireServer } from '@/src/lib/server_registry';
 import { configureLocalRetention, withSnapshotArtifacts } from '@/src/lib/retention';
 import { configureCookieSync } from '@/src/lib/cookieSync';
-import { hasServerHostPermission, submitAgentTask, findSubmittedSnapshot, removeFreshOwnedCapture, submitSnapshot, addToArchiveBox, archiveBoxServerUrlMatches, archiveBoxSnapshotUrl, isArchiveablePageUrl, isConfiguredArchiveBoxUrl, removeFromArchiveBox, supportsArchiveBoxApi, testApiKey, testServerUrl } from '@/src/lib/archivebox';
+import { editSubmittedCapture, hasServerHostPermission, submitAgentTask, findSubmittedSnapshot, removeFreshOwnedCapture, submitSnapshot, addToArchiveBox, archiveBoxServerUrlMatches, archiveBoxSnapshotUrl, isArchiveablePageUrl, isConfiguredArchiveBoxUrl, removeFromArchiveBox, supportsArchiveBoxApi, testApiKey, testServerUrl } from '@/src/lib/archivebox';
 import { archiveableTabPage } from '@/src/lib/archiveboxUrlExclusions';
 import { singleFileCompanion, singleFileCaptureUnavailableMessage, mhtmlUnsupportedMessage, supportsMhtmlCapture } from '@/src/lib/browserCapabilities';
 import { setUiLanguage, t } from '@/src/lib/i18n';
@@ -1041,6 +1041,18 @@ export default defineBackground(() => {
           await browser.tabs.create({ url: agentTask.session_url, active: false }).catch(() => undefined);
           return { ok: true, agentTask };
         }))().catch((error: Error) => ({ ok: false, errorMessage: error.message }));
+
+      case 'archivebox_edit':
+        // Keep the edit alive if the popup closes between deleting a public
+        // capture and receiving the replacement's receipt.
+        return getConfig().then(async config => {
+          if (_sender.id !== browser.runtime.id || _sender.url !== browser.runtime.getURL('/popup.html')) {
+            throw new Error(t("Permission denied"));
+          }
+          const server = message.server_id ? requireServer(config, message.server_id) : undefined;
+          const replaced = await editSubmittedCapture(server, message.snapshot_id, message.edit);
+          return { ok: true, replaced };
+        }).catch((error: Error) => ({ ok: false, errorMessage: error.message }));
 
       case 'archivebox_remove':
         return getConfig().then(async (config) => {

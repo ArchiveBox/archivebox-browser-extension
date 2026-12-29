@@ -53,23 +53,41 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
         return copy?.snapshot_id ? (await archivebox.api(`/api/v1/core/snapshot/${copy.snapshot_id}`)).persona : undefined;
       }).toBe(expected);
     };
-    await save('/no-state', inspect ? anonymousPersona : 'Private');
+    await save('/no-state', anonymousPersona);
     await popup.screenshot({ path: testInfo.outputPath('persona-popup.png') });
     if (!inspect) return;
     await popup.getByRole('button', { name: 'Persona', exact: true }).click();
-    await expect(popup.getByRole('menuitem', { name: 'Private', exact: true })).toBeVisible();
-    await popup.getByRole('menuitem', { name: 'Private', exact: true }).click();
+    const mode = popup.getByRole('checkbox', { name: 'Sync site cookies' });
+    const previous = Object.values((await readSnapshots(options)).find(item => item.url === origin + '/no-state')!.remote_copies!)[0]!;
+    await expect(mode).not.toBeChecked();
+    await mode.check();
+    await expect(popup.locator('[data-persona][aria-pressed=true]')).toHaveCount(0);
+    await expect(popup.locator('[data-persona="Private"]')).toHaveCount(1);
+    await expect(popup.locator('[data-persona="Anonymous"]')).toHaveCount(0);
+    await expect(popup.getByRole('button', { name: 'Persona', exact: true })).toContainText('Choose persona');
+    expect((await archivebox.api('/api/v1/crawls/crawl/' + previous.crawl_id)).persona_name).toBe(anonymousPersona);
+    await popup.screenshot({ path: testInfo.outputPath('persona-unselected.png') });
+    await popup.locator('[data-persona="Private"]').click();
     await expect(popup.getByRole('button', { name: 'Persona', exact: true })).toContainText('Private');
     await expect.poll(async () => Object.values((await readSnapshots(options)).find(item => item.url === origin + '/no-state')?.remote_copies || {})[0]?.persona).toBe('Private');
+    const changed = Object.values((await readSnapshots(options)).find(item => item.url === origin + '/no-state')!.remote_copies!)[0]!;
+    expect(changed.crawl_id).toEqual(previous.crawl_id);
+    expect((await archivebox.api('/api/v1/crawls/crawl/' + changed.crawl_id)).persona_name).toBe('Private');
+    // No second selection or confirmation before the public persona is removed.
+    await popup.getByRole('button', { name: 'Persona', exact: true }).click();
+    await mode.click();
+    await expect(popup.locator('[data-persona="Anonymous"]')).toHaveAttribute('aria-pressed', 'true');
+    await expect(popup.locator('[data-persona="Private"]')).toHaveCount(0);
+    expect((await archivebox.api('/api/v1/crawls/crawl/' + changed.crawl_id)).persona_name).toBe(anonymousPersona);
     await harness.context.addCookies([{ name: 'login', value: 'personal-account', url: origin, httpOnly: true }]);
-    await save('/cookie', 'Private');
+    await save('/cookie', anonymousPersona);
     await harness.context.clearCookies();
     await target.evaluate(() => localStorage.setItem('account', 'personal-account'));
-    await save('/storage', 'Private');
+    await save('/storage', anonymousPersona);
     await target.evaluate(() => localStorage.clear());
     await save('/empty-again', anonymousPersona);
     await target.evaluate(() => sessionStorage.setItem('session', 'account'));
-    await save('/session', 'Private');
+    await save('/session', anonymousPersona);
     await target.evaluate(async () => {
       sessionStorage.clear();
       await new Promise<void>((resolve, reject) => {
@@ -78,7 +96,7 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
         request.onerror = () => reject(request.error);
       });
     });
-    await save('/indexeddb', 'Private');
+    await save('/indexeddb', anonymousPersona);
     await target.evaluate(async () => {
       await new Promise<void>((resolve, reject) => {
         const request = indexedDB.deleteDatabase('account');

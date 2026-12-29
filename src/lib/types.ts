@@ -42,8 +42,11 @@ export type AgentTaskReceipt = {
 };
 
 export type RemoteCopy = {
+  depth?: ArchiveDepth;
+  tags?: string[];
   agent_task?: AgentTaskReceipt;
   crawl_id?: string;
+  supports_crawl_edits?: boolean;
   snapshot_id?: string;
   snapshot_crawl_id?: string;
   // Original crawl that created this snapshot, retained across ONLY_NEW retries.
@@ -336,6 +339,7 @@ export type RuntimeMessage =
   | { type: 'submit_agent_task'; server_id: string; snapshot_id: string; task: string }
   | { type: 'set_config'; patch: ConfigPatch }
   | ArchiveboxAddMessage
+  | { type: 'archivebox_edit'; server_id: string; snapshot_id: string; edit: CaptureEdit }
   | ArchiveboxRemoveMessage
   | TestServerMessage
   | TestApiKeyMessage
@@ -351,7 +355,10 @@ export type RuntimeMessage =
   | ScreenshotScrollMessage
   | ScreenshotRestoreScrollMessage;
 
+export type CaptureEdit = { tag: string; add: boolean } | { depth: ArchiveDepth } | { persona: string };
+
 export type RuntimeResponse = {
+  replaced?: boolean;
   ok: boolean;
   siteCookies?: { count: number; personaName: string };
   receipt?: ArchiveSubmissionReceipt | null;
@@ -373,6 +380,7 @@ export type SubmissionReceipt = {
   server_id: string;
   crawl_id: string;
   queued_urls: string[];
+  supports_crawl_edits?: boolean;
   legacy?: false;
 };
 

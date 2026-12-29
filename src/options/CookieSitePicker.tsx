@@ -19,7 +19,8 @@ function SelectionCheckbox({ selected, total, label, onChange }: { selected: num
   return <input ref={input} type="checkbox" aria-label={label} checked={total > 0 && selected === total} onChange={event => onChange(event.currentTarget.checked)} />;
 }
 
-export function CookieSitePicker({ cookies, selected, setSelected, setSelectedSites, syncingDomains, cachedIcons, savedDomains, loaded, onCopy, onRemove }: {
+export function CookieSitePicker({ initialSite = "", cookies, selected, setSelected, setSelectedSites, syncingDomains, cachedIcons, savedDomains, loaded, onCopy, onRemove }: {
+  initialSite?: string;
   cookies: Record<string, StoredCookie[]>;
   selected: Set<string>;
   setSelected: Dispatch<SetStateAction<Set<string>>>;
@@ -31,7 +32,7 @@ export function CookieSitePicker({ cookies, selected, setSelected, setSelectedSi
   onCopy: (domain: string, cookies: StoredCookie[]) => void;
   onRemove: (domains: string[]) => void;
 }) {
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(initialSite);
   const [filter, setFilter] = useState('all');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const sites = useMemo(() => groupCookieSites(cookies), [cookies]);
@@ -39,7 +40,7 @@ export function CookieSitePicker({ cookies, selected, setSelected, setSelectedSi
   const checkedDomains = new Set([...selected, ...syncingDomains]);
   const visible = sites.filter(site => (filter !== 'saved' || site.domains.some(([domain]) => savedDomains.has(domain)))
     && (filter !== 'selected' || site.domains.some(([domain]) => checkedDomains.has(domain)))
-    && `${site.name} ${site.domains.map(([domain]) => domain).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase()));
+    && (initialSite && query === initialSite ? site.domain === initialSite : `${site.name} ${site.domains.map(([domain]) => domain).join(' ')}`.toLowerCase().includes(query.trim().toLowerCase())));
   const domains = visible.flatMap(site => site.domains.map(([domain]) => domain));
   const select = (domains: string[], checked: boolean, site?: string) => {
     // Select visible and individual host checkboxes only cover the displayed hosts.

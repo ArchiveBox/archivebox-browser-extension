@@ -3,6 +3,14 @@ import type { ServerRegistry, ServerDestination, ServerPolicy } from './types';
 export const defaultServerPolicy: ServerPolicy = { upload_metadata_to_server: true, upload_screenshots_to_server: false, upload_viewport_screenshots_to_server: true, upload_mhtml_to_server: true, upload_singlefile_to_server: true };
 type RegistryWithPolicies = ServerRegistry & { server_policies?: Record<string, ServerPolicy> };
 
+export const isLocal = (host: string) => /(^|\.)localhost$|^127\.|^0\.0\.0\.0$|^\[::1?\]$/.test(host);
+
+export function serverLabel(item: ServerRegistry['servers'][number]): string {
+  const { hostname, host } = new URL(item.server);
+  if (isLocal(hostname)) return 'Localhost';
+  return item.name && item.name !== hostname ? item.name : host;
+}
+
 export function activeServer(registry: RegistryWithPolicies): ServerDestination | undefined {
   const server = registry.servers.find((server) => server.id === registry.active_server_id);
   return server ? { ...server, policy: { ...defaultServerPolicy, ...registry.server_policies?.[server.id] } } : undefined;

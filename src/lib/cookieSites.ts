@@ -56,6 +56,14 @@ export function cookieSiteDomain(hostname: string): string {
   return (parsed.isIcann || parsed.isPrivate) && parsed.domain ? parsed.domain : host;
 }
 
+export function countSiteCookies(cookies: Record<string, StoredCookie[]>, site: string): number {
+  let total = 0;
+  for (const [host, entries] of Object.entries(cookies)) {
+    if (cookieSiteDomain(host) === site) total += entries.length;
+  }
+  return total;
+}
+
 export function isPublicSite(domain: string): boolean {
   const parsed = parse(domain, { allowPrivateDomains: true });
   return Boolean(parsed.isIcann || parsed.isPrivate) && !!parsed.domain && !domain.endsWith('.onion');

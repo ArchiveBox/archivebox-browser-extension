@@ -1,11 +1,11 @@
 import { confirmManualArchive } from '@/src/lib/manualArchive';
 import { localServer } from '@/src/lib/localServer';
-import { defaultServers, requireServer } from '@/src/lib/server_registry';
+import { defaultServers, requireServer, serverLabel } from '@/src/lib/server_registry';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { Sparkles, LoaderCircle, Check, X, Trash2, Eye, Settings, ExternalLink } from 'lucide-react';
 import { TagChip, TagInputChip, TagList } from '@/src/components/Tags';
-import { archiveBoxDomainCrawlUrl, archiveBoxServerUrlMatches, findSubmittedSnapshot, getServerPersonas, hasServerHostPermission, removeFromArchiveBox, requestServerHostPermission, syncArchiveBoxSnapshotTags } from '@/src/lib/archivebox';
+import { archiveBoxDomainCrawlUrl, archiveBoxServerUrlMatches, findSubmittedSnapshot, getServerPersonas, type ServerPersona, hasServerHostPermission, removeFromArchiveBox, requestServerHostPermission } from '@/src/lib/archivebox';
 import { archiveableTabPage } from '@/src/lib/archiveboxUrlExclusions';
 import { ensureArtifactSnapshotId, uploadSnapshotCaptureArtifactsToArchiveBox } from '@/src/lib/archiveboxArtifacts';
 import { mhtmlUnsupportedMessage, singleFileCompanion, supportsMhtmlCapture } from '@/src/lib/browserCapabilities';
@@ -14,6 +14,9 @@ import { addSnapshots, assertLocalCaptureStorageAvailable, deleteSnapshotFiles, 
 import { createSnapshot } from '@/src/lib/snapshots';
 import { getConfig, getPersonas } from '@/src/lib/storage';
 import { resolvePersona } from '@/src/lib/personaSelection';
+import { cookieSiteDomain, countSiteCookies } from '@/src/lib/cookieSites';
+import { getCookieSyncStates } from '@/src/lib/cookieSync';
+import { PersonaMenu } from './PersonaMenu';
 import type { ArchiveDepth, RuntimeMessage, RuntimeResponse, Snapshot, ServerDestination } from '@/src/lib/types';
 import { compactUuid } from '@/src/lib/uuid';
 import { submissionAge, submissionMessage } from '@/src/lib/submissionStatus';
@@ -115,13 +118,22 @@ function ArchiveBoxOverlay() {
   const [remoteStatus, setRemoteStatus] = useState<RemoteArchiveStatus>('not_archived');
   const [remoteDetail, setRemoteDetail] = useState('');
   const [crawlMenuOpen, setCrawlMenuOpen] = useState(false);
+  const [destinations, setDestinations] = useState<ServerDestination[]>([]);
+  const [tagEdits, setTagEdits] = useState(0);
+  const [switching, setSwitching] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [lastSync, setLastSync] = useState(new Map<string, string>());
   const [server, setServer] = useState<ServerDestination | null>(null);
   const server_id = server?.id || '';
-  const [serverPersonas, setServerPersonas] = useState<Array<{ id: string; name: string }>>([]);
+  const [serverPersonas, setServerPersonas] = useState<ServerPersona[]>([]);
   const [personasLoading, setPersonasLoading] = useState(false);
   const [personasError, setPersonasError] = useState('');
   const [changingPersona, setChangingPersona] = useState(false);
   const [personaMenuOpen, setPersonaMenuOpen] = useState(false);
+  const [anonymous, setAnonymous] = useState('');
+  const [hasTabCookies, setHasTabCookies] = useState<boolean>();
+  const [localCounts, setCookieCounts] = useState(new Map<string, number>());
+  const [syncedPersonas, setSyncedPersonas] = useState<string[]>();
   const [agentOpen, setAgentOpen] = useState(false);
   const [agentPrompt, setAgentPrompt] = useState('');
   const [agentSubmitting, setAgentSubmitting] = useState(false);
@@ -160,16 +172,54 @@ function ArchiveBoxOverlay() {
   useEffect(() => {
     let current = true;
     setServerPersonas([]);
+    setCookieCounts(new Map());
+    setLastSync(new Map());
     setPersonasError('');
     if (!server) return;
     setPersonasLoading(true);
-    void getPersonas().then(({ personas }) => { if (current) setServerPersonas(items => [...items, ...personas]); });
-    void getServerPersonas(server).then(
-      items => { if (current) setServerPersonas(local => [...local, ...items]); },
-      error => { if (current) setPersonasError(error instanceof Error ? error.message : String(error)); },
-    ).finally(() => { if (current) setPersonasLoading(false); });
-    return () => { current = false; };
-  }, [server?.id, server?.server, server?.token]);
+    setSyncedPersonas(undefined);
+    const site = activePage ? cookieSiteDomain(new URL(activePage.url).hostname) : '';
+    let revision = 0;
+    const refresh = () => {
+      const request = ++revision;
+      void getServerPersonas(server, site).then(
+        items => { if (current && request === revision) setServerPersonas(items); },
+        error => { if (current && request === revision) setPersonasError(error instanceof Error ? error.message : String(error)); },
+      ).finally(() => { if (current && request === revision) setPersonasLoading(false); });
+      void getPersonas().then(async ({ personas }) => {
+        if (!current || request !== revision) return;
+        setCookieCounts(new Map(personas.map(persona => [
+          persona.name, site ? countSiteCookies(persona.cookies ?? {}, site) : 0,
+        ])));
+        if (!site) return;
+        const states = await getCookieSyncStates();
+        // A local copy or a pending sync cannot stand in for a server receipt.
+        const origin = new URL(server.server).origin;
+        if (!current || request !== revision) return;
+        const dates = new Map<string, string>();
+        for (const persona of personas) {
+          const state = states[`${server.id}:${persona.id}`];
+          if (state?.server_origin === origin && state.last_synced_at) dates.set(persona.name, state.last_synced_at);
+        }
+        setLastSync(dates);
+        setSyncedPersonas(personas.filter(persona => {
+          const state = states[`${server.id}:${persona.id}`];
+          return state?.server_origin === origin && state.last_synced_at &&
+            !state.pending && !state.error && state.enabled !== false && state.domains.some(host =>
+              cookieSiteDomain(host) === site && persona.cookies[host]?.some(c => !c.expirationDate || c.expirationDate > Date.now() / 1000));
+        }).map(persona => persona.name));
+      }).catch(error => { if (current && request === revision) setPersonasError(String(error)); });
+    };
+    const onChanged = (changes: Record<string, unknown>, area: string) => {
+      if (area === 'local' && (changes.personas || Object.keys(changes).some(key => key.startsWith('cookie_sync:')))) refresh();
+    };
+    browser.storage.onChanged.addListener(onChanged);
+    refresh();
+    return () => {
+      current = false;
+      browser.storage.onChanged.removeListener(onChanged);
+    };
+  }, [server?.id, server?.server, server?.token, activePage?.url, hasTabCookies]);
   const submittedAt = snapshot?.remote_copies?.[server_id]?.submitted_at;
   useEffect(() => {
     const timestamp = submittedAt ? Date.parse(submittedAt) : NaN;
@@ -221,16 +271,22 @@ function ArchiveBoxOverlay() {
     return () => browser.runtime.onMessage.removeListener(listener);
   }, []);
 
-  async function refresh(checkServer = false) {
+  async function refresh(checkServer = false, target = server_id) {
     const config = await getConfig();
-    let configured = defaultServers(config)[0] || null;
+    let configured = target ? requireServer(config, target) : defaultServers(config)[0] || null;
     const nextActivePage = activePage || await getActivePage();
     // Opening the toolbar popup is itself a save. Gate the first write and
     // server lookup together, before exposing any capture or upload actions.
     if (!activePage && !confirmManualArchive(config, [nextActivePage.url])) return close();
     setActivePage(nextActivePage);
     const { currentSnapshot: savedSnapshot } = await getCurrentSnapshot(nextActivePage);
-    if (configured) configured = await resolvePersona(configured, savedSnapshot, nextActivePage.tabId);
+    if (configured) {
+      const resolved = await resolvePersona(configured, savedSnapshot, nextActivePage.tabId);
+      setAnonymous(resolved.anonymous);
+      setHasTabCookies(resolved.hasTabCookies);
+      configured = resolved;
+    }
+    setDestinations(config.servers.map(item => requireServer(config, item.id)));
     setServer(configured);
     let currentSnapshot = savedSnapshot;
     const cached = currentSnapshot.remote_copies?.[configured?.id || ''];
@@ -251,8 +307,9 @@ function ArchiveBoxOverlay() {
           const copies = { ...item.remote_copies };
           if (remote) {
             const sameSnapshot = latest?.snapshot_id?.replaceAll('-', '') === remote.id.replaceAll('-', '');
+            const sameCrawl = latest.crawl_id && latest.crawl_id === remote.crawl_id;
             copies[configured.id] = {
-              ...(sameSnapshot ? latest! : { status: 'accepted' as const, submitted_to: configured.server }),
+              ...(sameSnapshot || sameCrawl ? latest! : { status: 'accepted' as const, submitted_to: configured.server }),
               snapshot_id: remote.id,
               snapshot_crawl_id: remote.crawl_id,
               ...(remote.persona !== undefined ? { persona: remote.persona } : {}),
@@ -266,11 +323,16 @@ function ArchiveBoxOverlay() {
         checkError = error instanceof Error ? error.message : String(error);
       }
     }
-    setSnapshot({ ...currentSnapshot });
-    setDepth(currentSnapshot.depth ?? 0);
+    const settings = currentSnapshot.remote_copies?.[configured?.id || ''];
+    setSnapshot({ ...currentSnapshot, tags: settings?.tags ?? currentSnapshot.tags, depth: settings?.depth ?? currentSnapshot.depth });
+    setDepth(settings?.depth ?? currentSnapshot.depth ?? 0);
     setLocalStatus('saved');
     const receipt = currentSnapshot.remote_copies?.[configured?.id || ''];
     setRemoteStatus(receipt ? 'archived' : 'not_archived');
+    if (!receipt) {
+      setStatus('');
+      setOk(null);
+    }
     setRemoteDetail('');
     if (!configured) {
       // With no destination the local Saved badge is the final receipt.
@@ -278,7 +340,7 @@ function ArchiveBoxOverlay() {
       setStatus('');
     } else if (receipt) {
       setOk(true);
-      setStatus(submissionMessage(currentSnapshot.depth ?? 0));
+      setStatus(submissionMessage(settings?.depth ?? currentSnapshot.depth ?? 0));
     } else if (!configured?.policy.upload_metadata_to_server) {
       setOk(null);
       setStatus(t("Saved locally. Server upload is turned off."));
@@ -315,7 +377,7 @@ function ArchiveBoxOverlay() {
     artifactLabel: string,
   ): Promise<void> {
     let latestSnapshot = await getSnapshot(snapshot_id);
-    const configured = defaultServers(await getConfig())[0];
+    const configured = server_id ? requireServer(await getConfig(), server_id) : defaultServers(await getConfig())[0];
     // A capture can start before the popup's initial refresh has populated React
     // state. Its saved receipt, not that render's server/status closure, owns delivery.
     if (!configured || !latestSnapshot?.remote_copies?.[configured.id]) return;
@@ -340,51 +402,44 @@ function ArchiveBoxOverlay() {
     }
   }
 
-  async function saveTags(tags: string[]) {
-    const nextActivePage = activePage || await getActivePage();
-    // Without a remote snapshot, a tag edit can retry the entire submission.
-    if (server?.policy.upload_metadata_to_server && !snapshot?.remote_copies?.[server_id]?.snapshot_id
-      && !confirmManualArchive(await getConfig(), [nextActivePage.url])) return;
-    setActivePage(nextActivePage);
-    const { currentSnapshot } = await getCurrentSnapshot(nextActivePage);
-    const previousTags = currentSnapshot.tags;
-    currentSnapshot.tags = tags;
-    currentSnapshot.depth = depth;
-    await updateSnapshot(currentSnapshot.id, (item) => ({ ...item, tags, depth }));
-    setSnapshot({ ...currentSnapshot });
-    setLocalStatus('saved');
-    if (!server?.policy.upload_metadata_to_server) return;
-    if (currentSnapshot.remote_copies?.[server_id]?.snapshot_id) {
-      try {
-        await syncArchiveBoxSnapshotTags(destination(), currentSnapshot.remote_copies![server_id]!.snapshot_id!, previousTags, tags);
-        setOk(true);
-        setRemoteDetail('');
-        setStatus(t("Updated tags on ArchiveBox Server"));
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        setOk(false);
-        setRemoteStatus('sync_failed');
-        setRemoteDetail(errorMessage);
-        setStatus(t("Saved locally. Failed to archive on server: $1", errorMessage));
+  async function editCapture(edit: { tag: string; add: boolean } | { depth: ArchiveDepth } | { persona: string }) {
+    if (!snapshot || deleted || deleteBusy || switching || changingPersona) return;
+    const restart = !('tag' in edit);
+    if (restart) {
+      // The worker owns any replacement POST. Do not let the auto-save effect
+      // submit a second copy when it sees the previous receipt disappear.
+      submittedThisSession.current.add(`${snapshot.id}:${server_id}`);
+      setChangingPersona(true);
+    }
+    else setTagEdits(n => n + 1);
+    try {
+      const result = await browser.runtime.sendMessage<RuntimeMessage, RuntimeResponse>({
+        type: 'archivebox_edit', server_id, snapshot_id: snapshot.id, edit,
+      });
+      const updated = await getSnapshot(snapshot.id);
+      if (!updated) throw new Error(t("Saved snapshot not found."));
+      const copy = updated.remote_copies?.[server_id];
+      const nextDepth = copy?.depth ?? updated.depth ?? 0;
+      setSnapshot({ ...updated, tags: copy?.tags ?? updated.tags, depth: nextDepth });
+      setDepth(nextDepth);
+      if (!result.ok) {
+        if (!copy) { setConfirmedRemoteId(null); setRemoteStatus('sync_failed'); }
+        throw new Error(result.errorMessage || t("Sync failed"));
       }
-    } else {
-      await sendToArchiveBox(currentSnapshot.url, tags, depth, currentSnapshot.id, true);
+      if (result.replaced) setConfirmedRemoteId(null);
+      setOk(true);
+      setStatus(restart ? submissionMessage(nextDepth) : copy ? t("Updated tags on ArchiveBox Server") : t("Saved"));
+    } catch (error) {
+      showPageError(error);
+    } finally {
+      if (restart) setChangingPersona(false);
+      else setTagEdits(n => n - 1);
     }
   }
 
-  async function saveDepth(nextDepth: ArchiveDepth) {
+  function saveDepth(next: ArchiveDepth) {
     setCrawlMenuOpen(false);
-    const nextActivePage = activePage || await getActivePage();
-    if (!confirmManualArchive(await getConfig(), [nextActivePage.url])) return;
-    setDepth(nextDepth);
-    setActivePage(nextActivePage);
-    const { currentSnapshot } = await getCurrentSnapshot(nextActivePage);
-    currentSnapshot.depth = nextDepth;
-    await updateSnapshot(currentSnapshot.id, (item) => ({ ...item, depth: nextDepth }));
-    setSnapshot({ ...currentSnapshot });
-    setLocalStatus('saved');
-    if (!server?.policy.upload_metadata_to_server) return;
-    await sendToArchiveBox(currentSnapshot.url, currentSnapshot.tags, nextDepth, currentSnapshot.id, true);
+    if (next !== depth) void editCapture({ depth: next });
   }
 
   async function sendToArchiveBox(
@@ -395,13 +450,12 @@ function ArchiveBoxOverlay() {
     requestPermission = false,
     onlyNew?: boolean,
     persona = snapshot?.persona_overrides?.[server_id] ?? (snapshot?.remote_copies?.[server_id]?.persona === null ? 'Default' : snapshot?.remote_copies?.[server_id]?.persona) ?? server?.persona ?? undefined,
-    replaceFresh = false,
   ) {
     if (localSnapshotId) submittedThisSession.current.add(`${localSnapshotId}:${destination().id}`);
     setConfirmedRemoteId(null);
     setRemoteStatus('not_archived');
     setRemoteDetail('');
-    setStatus(replaceFresh ? t("Finishing previous capture before changing persona...") : t("Sending URL to ArchiveBox Server..."));
+    setStatus(t("Sending URL to ArchiveBox Server..."));
     try {
       await ensureConfiguredServerPermission(requestPermission);
     } catch (error) {
@@ -426,7 +480,6 @@ function ArchiveBoxOverlay() {
         titles: snapshot?.title ? [snapshot.title] : [],
         only_new: onlyNew,
         persona,
-        replace_fresh: replaceFresh,
       },
     });
     if (response.ok) {
@@ -489,10 +542,12 @@ function ArchiveBoxOverlay() {
   }, []);
 
   useEffect(() => {
-    if (snapshot && server?.policy.upload_metadata_to_server && !deleted && !deleteBusy && !snapshot.remote_copies?.[server.id] && !submittedThisSession.current.has(`${snapshot.id}:${server.id}`)) {
-      sendToArchiveBox(snapshot.url, snapshot.tags, snapshot.depth ?? 0, snapshot.id);
+    if (snapshot && server?.policy.upload_metadata_to_server && !deleted && !switching && !deleteBusy && !snapshot.remote_copies?.[server.id] && !submittedThisSession.current.has(`${snapshot.id}:${server.id}`)) {
+      setSubmitting(true);
+      void sendToArchiveBox(snapshot.url, snapshot.tags, snapshot.depth ?? 0, snapshot.id)
+        .catch(showPageError).finally(() => setSubmitting(false));
     }
-  }, [snapshot?.id, server?.id, Boolean(snapshot?.remote_copies?.[server_id]), deleted, deleteBusy]);
+  }, [snapshot?.id, server?.id, Boolean(snapshot?.remote_copies?.[server_id]), deleted, switching, deleteBusy]);
 
   useEffect(() => {
     if (!snapshot || !server) return;
@@ -500,8 +555,8 @@ function ArchiveBoxOverlay() {
     const refreshSnapshot = async () => {
       const updated = await getSnapshot(snapshot.id);
       if (!active || !updated) return;
-      setSnapshot(updated);
       const copy = updated.remote_copies?.[server.id];
+      setSnapshot({ ...updated, tags: copy?.tags ?? updated.tags, depth: copy?.depth ?? updated.depth });
       if (copy?.delivery_error) {
         setOk(false);
         setRemoteDetail(copy.delivery_error);
@@ -521,26 +576,34 @@ function ArchiveBoxOverlay() {
     setFaviconFailed(false);
   }, [snapshot?.url, snapshot?.favIconUrl]);
 
-  async function changePersona(persona: string) {
+  function changePersona(persona: string) {
     setPersonaMenuOpen(false);
-    if (!snapshot || !server || persona === selectedPersona) return;
-    if (!confirmManualArchive(await getConfig(), [snapshot.url])) return;
-    setChangingPersona(true);
+    void editCapture({ persona });
+  }
+
+  async function chooseServer(id: string) {
+    if (id === server_id || locked || !snapshot || !activePage) return;
+    setSwitching(true);
+    setPersonaMenuOpen(false);
+    setCrawlMenuOpen(false);
     try {
-      const updated = await updateSnapshot(snapshot.id, item => ({
-        ...item, persona_overrides: { ...item.persona_overrides, [server.id]: persona },
-      }));
-      if (!updated) throw new Error(t("Saved snapshot not found."));
-      setSnapshot(updated);
-      // The background checks actual server ownership before replacing a recent capture.
-      await sendToArchiveBox(updated.url, updated.tags, updated.depth ?? depth, updated.id, true,
-        updated.remote_copies?.[server.id] ? false : undefined, persona, true);
-    } catch (error) {
-      setOk(false);
-      setStatus(error instanceof Error ? error.message : String(error));
-    } finally {
-      setChangingPersona(false);
-    }
+      const next = destinations.find(item => item.id === id);
+      if (!next) return;
+      await requestServerHostPermission(next.server);
+      const config = await getConfig();
+      if (requireServer(config, id).server !== next.server || !confirmManualArchive(config, [snapshot.url])) return;
+      if (deleted === 'local') await putSnapshots([snapshot]);
+      if (deleted === 'everywhere') {
+        await addSnapshots([createSnapshot(snapshot.url, snapshot.tags, snapshot.title, snapshot.favIconUrl, depth)]);
+      }
+      setConfirmedRemoteId(null);
+      setAgentPrompt('');
+      setAgentOpen(false);
+      setInput('');
+      await refresh(false, id);
+      setDeleted(null);
+    } catch (error) { showPageError(error); }
+    finally { setSwitching(false); }
   }
 
   async function syncRemoteSnapshot() {
@@ -659,6 +722,7 @@ function ArchiveBoxOverlay() {
       setStatus(t("Failed to remove from server: $1", errorMessage));
       return;
     }
+    submittedThisSession.current.add(snapshot.id + ':' + server_id);
     const response = await browser.runtime.sendMessage<RuntimeMessage, RuntimeResponse>({
       type: 'archivebox_remove',
       server_id: destination().id,
@@ -1029,17 +1093,33 @@ function ArchiveBoxOverlay() {
   async function addTag(tag: string) {
     if (!snapshot || snapshot.tags.includes(tag)) return;
     setInput('');
-    await saveTags([...snapshot.tags, tag]);
-    await refresh();
+    await editCapture({ tag, add: true });
   }
 
   async function removeTag(tag: string) {
     if (!snapshot) return;
-    await saveTags(snapshot.tags.filter((currentTag) => currentTag !== tag));
-    await refresh();
+    await editCapture({ tag, add: false });
   }
 
-  const personaLabel = selectedPersona === 'Default' ? t('Default') : selectedPersona;
+  const locked = tagEdits > 0 || changingPersona || submitting || switching || deleteBusy;
+  const serverPicker = destinations.length > 1 && <select aria-label={t("Server")} value={server_id}
+    disabled={locked} onChange={event => void chooseServer(event.target.value)}>
+    {destinations.map(item => <option value={item.id} key={item.id}>
+      {destinations.some(other => other.id !== item.id && serverLabel(other) === serverLabel(item))
+        ? item.server : serverLabel(item)}
+    </option>)}
+  </select>;
+  // Server totals include other devices. Older servers omit the field, so
+  // only use a local total when this destination has a current sync receipt.
+  const cookieCounts = new Map<string, number>();
+  for (const item of serverPersonas) {
+    const count = item.site_cookie_count === undefined && syncedPersonas?.includes(item.name)
+      ? localCounts.get(item.name) : item.site_cookie_count;
+    if (count != null) cookieCounts.set(item.name, count);
+  }
+  const synced = syncedPersonas?.includes(selectedPersona) && (cookieCounts.get(selectedPersona) ?? 0) > 0;
+  const personaStatus = changingPersona ? 'restarting' : !hasTabCookies || !syncedPersonas || personasLoading ? undefined : synced ? 'synced' : 'missing';
+  const serverSync = serverPersonas.find(item => item.name === selectedPersona)?.config?.BROWSER_EXTENSION_SYNCED_AT;
   const canViewOnServer = !deleted && server?.server !== localServer && remoteStatus === 'archived';
   const pageTitle = snapshot?.title || activePage?.title || t("Untitled page");
   const pageUrl = snapshot?.url || activePage?.url || '';
@@ -1091,7 +1171,7 @@ function ArchiveBoxOverlay() {
             </span>
           </button>
           {!deleted && <div className="archivebox-overlay__page-actions">
-            <button className="archivebox-overlay__delete" onClick={() => removeSnapshot(true)} disabled={!snapshot || deleteBusy} title={t('Delete everywhere')} aria-label={t('Delete everywhere')}>
+            <button className="archivebox-overlay__delete" onClick={() => removeSnapshot(true)} disabled={!snapshot || locked} title={t('Delete everywhere')} aria-label={t('Delete everywhere')}>
               <X size={24} strokeWidth={2} aria-hidden="true" />
             </button>
             <button className="archivebox-overlay__settings" onClick={() => openOptions()} title={t("Options")} aria-label={t("Options")}>
@@ -1128,7 +1208,7 @@ function ArchiveBoxOverlay() {
       {deleted ? <div className="archivebox-overlay__deleted">
         <h2>{deleted === 'everywhere' ? t('Deleted everywhere') : t('Removed locally')}</h2>
         <p>{deleted === 'everywhere' ? t('Restore saves a new capture of this page.') : t('Your server copy is unchanged. Restore brings back the local capture.')}</p>
-        <div><button onClick={restoreSnapshot} disabled={deleteBusy} title={t('Restore')}>{t('Restore')}</button><button className="archivebox-overlay__options-icon" onClick={() => openOptions()} title={t('Options')} aria-label={t('Options')}><Settings size={24} strokeWidth={2} aria-hidden="true" /></button></div>
+        <div>{serverPicker}<button onClick={restoreSnapshot} disabled={locked} title={t('Restore')}>{t('Restore')}</button><button className="archivebox-overlay__options-icon" onClick={() => openOptions()} title={t('Options')} aria-label={t('Options')}><Settings size={24} strokeWidth={2} aria-hidden="true" /></button></div>
       </div> : !deleteBusy && <>
       <div className="archivebox-overlay__header">
         <div className="archivebox-overlay__capture-actions">
@@ -1178,7 +1258,7 @@ function ArchiveBoxOverlay() {
             className="archivebox-overlay__crawl-button"
             title={currentDepthLabel}
             aria-label={crawlButtonLabel}
-            aria-expanded={crawlMenuOpen}
+            aria-expanded={crawlMenuOpen} disabled={locked}
             onClick={() => { setPersonaMenuOpen(false); setCrawlMenuOpen((open) => !open); }}
           >
             <span className="archivebox-overlay__crawl-label">{crawlButtonLabel}</span>
@@ -1212,16 +1292,11 @@ function ArchiveBoxOverlay() {
             </div>
           )}
         </div>
-          <div className="archivebox-overlay__persona">
-            <button aria-label={t("Persona")} title={personaLabel} aria-expanded={personaMenuOpen}
-              disabled={!server || !snapshot || personasLoading || changingPersona}
-              onClick={() => { setCrawlMenuOpen(false); setPersonaMenuOpen(open => !open); }}><span>👤</span><span className="archivebox-overlay__persona-name">{personaLabel}</span><span>▾</span></button>
-            {personaMenuOpen && <div className="archivebox-overlay__persona-menu" role="menu">
-              {[...new Set(['Default', selectedPersona, ...serverPersonas.map(item => item.name)])].map(name => (
-                <button role="menuitem" key={name} data-persona={name} onClick={() => void changePersona(name)}>{name === 'Default' ? t('Default') : name}</button>
-              ))}
-            </div>}
-          </div>
+          <PersonaMenu key={server_id} lastSync={serverSync || lastSync.get(selectedPersona)} selected={selectedPersona} anonymous={anonymous} status={personaStatus}
+            cookieCounts={cookieCounts} names={[...localCounts.keys(), ...serverPersonas.map(item => item.name)]} open={personaMenuOpen}
+            disabled={!server || !snapshot || changingPersona || submitting || switching || deleteBusy}
+            onToggle={() => { setCrawlMenuOpen(false); setPersonaMenuOpen(open => !open); }}
+            onChange={changePersona} onAnonymous={() => void editCapture({ persona: anonymous })} />
           <button type="button" className={`archivebox-overlay__agent-button${agentTask ? ' archivebox-overlay__agent-button--submitted' : ''}`}
             aria-label={agentTask ? t("AI task submitted — open session") : t("Ask AI about this capture")}
             title={agentTask ? t("AI task submitted — open session") : t("Ask AI about this capture")}
@@ -1256,7 +1331,7 @@ function ArchiveBoxOverlay() {
           <span className={`archivebox-overlay__pill archivebox-overlay__pill--${localStatus}`}>
             {localStatus === 'saved' ? t("Saved") : localStatus === 'removed' ? t("Removed") : t("Unsaved")}
           </span>
-          <button className="archivebox-overlay__action" onClick={() => removeSnapshot(false)} disabled={localStatus !== 'saved'} title={t("Remove from local saved URLs")}>
+          <button className="archivebox-overlay__action" onClick={() => removeSnapshot(false)} disabled={locked || localStatus !== 'saved'} title={t("Remove from local saved URLs")}>
             <Trash2 size={14} aria-hidden="true" />
           </button>
           <button className="archivebox-overlay__action" onClick={openCurrentSnapshotInOptions} disabled={localStatus !== 'saved'} title={t("Show in Saved URLs")}>
@@ -1264,7 +1339,7 @@ function ArchiveBoxOverlay() {
           </button>
         </div>
         {server && <div className="archivebox-overlay__state-row">
-          <span className="archivebox-overlay__state-label">{t("Server")}</span>
+          {serverPicker || <span className="archivebox-overlay__state-label">{t("Server")}</span>}
           <span
             className={`archivebox-overlay__pill archivebox-overlay__pill--${remoteStatus}`}
             title={remoteDetail || undefined}
@@ -1286,14 +1361,14 @@ function ArchiveBoxOverlay() {
           </span>
           {remoteStatus !== 'archived' ? (
             <>
-              <button className="archivebox-overlay__action" onClick={syncRemoteSnapshot} disabled={remoteStatus === 'checking'} title={t("Sync to ArchiveBox server")}>
+              <button className="archivebox-overlay__action" onClick={syncRemoteSnapshot} disabled={locked || remoteStatus === 'checking'} title={t("Sync to ArchiveBox server")}>
                 ↑
               </button>
               <span />
             </>
           ) : (
             <>
-              <button className="archivebox-overlay__action" onClick={removeRemoteSnapshot} title={t("Remove from ArchiveBox server")}>
+              <button className="archivebox-overlay__action" onClick={removeRemoteSnapshot} disabled={locked} title={t("Remove from ArchiveBox server")}>
                 <Trash2 size={14} aria-hidden="true" />
               </button>
               {server?.server === localServer ? <span /> : <button className="archivebox-overlay__action" onClick={viewRemoteSnapshot} title={t("View archived copy on server")}>

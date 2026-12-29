@@ -895,6 +895,8 @@ function OptionsMain() {
   const menuParams = new URLSearchParams(window.location.search);
   const menuStatus = menuParams.get('menu_status') || '';
   const cookieSourceUrl = menuParams.get('cookie_url') || '';
+  const initialSite = cookieSourceUrl && URL.canParse(cookieSourceUrl)
+    ? cookieSiteDomain(new URL(cookieSourceUrl).hostname) : '';
   const cookieSourceTab = Number(menuParams.get('cookie_tab'));
   const [copyingSiteCookies, setCopyingSiteCookies] = useState(false);
   const historySite = (() => {
@@ -2871,7 +2873,7 @@ function OptionsMain() {
             <div className="cookies-heading-title"><Cookie size={19} aria-hidden="true" /><h2>{t('Cookies & profiles')}</h2></div>
             <button onClick={createPersona}><Plus size={15} aria-hidden="true" />{t('New Profile')}</button>
           </div>
-          {cookieSourceUrl && <div className="toolbar">
+          {cookieSourceUrl && <div className="toolbar cookie-source">
             <p>{t('Choose a Persona below, then copy cookies for this source site: $1', menuParams.get('site') || cookieSourceUrl)}</p>
             <button disabled={!viewedPersona || copyingSiteCookies} onClick={copyMenuSiteCookies}>
               {t("Save this site's cookies to $1 (local only)", viewedPersona?.name || t('selected Persona'))}
@@ -2950,7 +2952,7 @@ function OptionsMain() {
             <button disabled={cookiesLoading} onClick={() => loadCookies()}><RefreshCw size={13} className={cookiesLoading ? 'is-spinning' : ''} aria-hidden="true" />{cookiesLoading ? t('Loading…') : cookiesLoaded ? t('Refresh cookies') : t('Load Browser Cookies')}</button>
           </div>
           <StatusBadge status={cookieStatus} />
-          <CookieSitePicker cookies={{ ...viewedPersona?.cookies, ...cookiesByDomain }} selected={selectedCookieDomains} setSelected={setSelectedCookieDomains} setSelectedSites={setSelectedCookieSites} cachedIcons={siteIcons}
+          <CookieSitePicker initialSite={initialSite} cookies={{ ...viewedPersona?.cookies, ...cookiesByDomain }} selected={selectedCookieDomains} setSelected={setSelectedCookieDomains} setSelectedSites={setSelectedCookieSites} cachedIcons={siteIcons}
             syncingDomains={syncingCookieDomains} savedDomains={new Set(Object.keys(viewedPersona?.cookies || {}))} loaded={cookiesLoaded} onCopy={copyDomainCookies} onRemove={domains => viewedPersona && removePersonaDomains(viewedPersona, domains)} />
           {selectedCookieDomains.size > 0 && <div className="cookie-selection-bar">
             <span><Cookie size={16} aria-hidden="true" /><strong>{selectedCookieDomains.size === 1 ? t('1 domain selected') : t('$1 domains selected', selectedCookieDomains.size)}</strong></span>
