@@ -2301,6 +2301,30 @@ code {
   .rule-editor textarea, .rule-presets input[type="search"] { font-size: 16px; }
 }
 
+.saved-servers { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.config-card .saved-servers button { overflow-wrap: anywhere; white-space: normal; }
+.config-card .saved-servers [aria-pressed="true"] { color: var(--ab-oxblood); border-color: currentColor; }
+.server-search, .server-discovery form, .server-result > div, .server-result span {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+}
+.config-card .server-search .enter-hosts { border: none; box-shadow: none; color: var(--ab-oxblood); background: transparent; }
+.enter-hosts[aria-expanded="true"] svg { transform: rotate(180deg); }
+.server-search .doc-links { margin-inline-start: auto; }
+.server-discovery > .help-text { margin: 6px 0 0; }
+.server-discovery form { margin: 12px 0; }
+.server-discovery form p { flex-basis: 100%; margin: 0; }
+.server-discovery input { flex: 1 1 200px; min-width: 0; }
+.server-discovery [role="status"] { display: block; padding-top: 8px; font-size: 13px; }
+.server-result { padding-top: 10px; margin-top: 10px; border-top: 1px solid var(--ab-rule); }
+.server-result span { margin-inline-end: auto; color: var(--ab-moss); font-size: 13px; }
+.server-result bdi { overflow-wrap: anywhere; color: var(--ab-ink); }
+.server-result figure { text-align: center; margin: 8px auto 0; font-size: 13px; }
+@media (max-width: 740px) {
+  .config-card[aria-labelledby="connection-heading"] .field input { flex-basis: 100%; }
+  .config-card .server-search .enter-hosts { padding-inline: 0; }
+  .server-result span, .server-search .doc-links { flex-basis: 100%; }
+}
+
 .cookies-panel .toolbar.cookie-source {
   background: #edfbf1;
   border: 1px solid #82c995;
