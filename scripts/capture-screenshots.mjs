@@ -271,8 +271,9 @@ async function captureGallery() {
   await expect(popup.locator('.archivebox-overlay__page-url code')).toHaveText(articleUrl);
   await popup.getByRole('button', { name: 'Screenshot', exact: true }).click();
   // The first viewport already enables the viewer. Wait for the scrolling
-  // capture to finish before another action changes the active tab.
-  await expect(popup.getByRole('status')).toHaveText('Saved local screenshot', { timeout: 30000 });
+  // capture to finish before another action changes the active tab. The
+  // persona menu has its own status even when no capture is in progress.
+  await expect(popup.locator('.archivebox-overlay__status[role="status"]')).toHaveText('Saved local screenshot', { timeout: 30000 });
   await expect(popup.getByTitle('Open saved screenshot')).toBeVisible({ timeout: 30000 });
   await popup.getByRole('button', { name: 'MHTML', exact: true }).click();
   await expect(popup.getByTitle('Open saved MHTML snapshot')).toBeVisible();
