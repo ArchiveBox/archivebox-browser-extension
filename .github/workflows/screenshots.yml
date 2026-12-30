@@ -72,14 +72,25 @@ jobs:
           sparse-checkout: bin
           persist-credentials: false
       - run: pnpm install --frozen-lockfile
-      - uses: ./.github/actions/setup-browser
+      - uses: astral-sh/setup-uv@v7
       - run: pnpm build
       - name: Connect the extension to a Docker server over Tailscale
         env:
-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          ARCHIVEBOX_TEST_IMAGE: archivebox/archivebox:dev-unstable
         run: |
-          curl -fsSL https://tailscale.com/install.sh | sh
-          uv run --script monorepo/bin/with_tailscale.py -- pnpm screenshots --tailscale --localhost
+          # A healthy server inside Docker doesn't establish a route from the
+          # runner's VPN. Put Chrome and its localhost server on the second
+          # disposable peer so discovery actually crosses the test tailnet.
+          mkdir -p tmp
+          uv run --script monorepo/bin/with_tailscale.py --containers -- bash -e <<'SH'
+            docker run --rm --network="container:$ARCHIVEBOX_TEST_VIEWER" \
+              --user "$(id -u):$(id -g)" --tmpfs /tmp/archivebox:mode=1777 \
+              -v "$PWD:/ext:ro" -v "$PWD/tmp:/ext/tmp" -w /ext \
+              -e GITHUB_SHA -e ARCHIVEBOX_TEST_MONOREPO=/ext/monorepo \
+              -e ARCHIVEBOX_TEST_USERNAME -e ARCHIVEBOX_TEST_PASSWORD -e ARCHIVEBOX_TEST_DOCKER_URL \
+              -e UV_PROJECT_ENVIRONMENT=/tmp/abxext -e CHROME_BIN=/opt/archivebox/lib/puppeteer/bin/chromium \
+              --entrypoint /opt/archivebox/lib/pnpm/bin/pnpm "$ARCHIVEBOX_TEST_IMAGE" screenshots --tailscale --localhost
+          SH
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: tailscale-screenshots
