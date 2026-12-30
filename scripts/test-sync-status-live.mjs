@@ -2,7 +2,7 @@
 import { expect } from '@playwright/test';
 import { createServer } from 'node:http';
 import { readFile, mkdir } from 'node:fs/promises';
-import { launchExtension, readSnapshots, replayHeaders, waitForSavedSettings } from '../tests/helpers/extension.ts';
+import { launchExtension, readSnapshots, replayHeaders, selectCaptureSite, waitForSavedSettings } from '../tests/helpers/extension.ts';
 
 const server = process.env.ARCHIVEBOX_TEST_SERVER;
 const keyFile = process.env.ARCHIVEBOX_TEST_KEY_FILE;
@@ -17,7 +17,7 @@ const source = createServer((_request, response) => {
 });
 await new Promise(resolve => source.listen(0, '127.0.0.1', resolve));
 const origin = process.env.ARCHIVEBOX_TEST_CAPTURE_URL || `http://127.0.0.1:${source.address().port}`;
-const harness = await launchExtension(['tabs', 'scripting', 'pageCapture'], ['<all_urls>']);
+const harness = await launchExtension(['cookies', 'tabs', 'scripting', 'pageCapture'], ['<all_urls>']);
 try {
   const { context, id } = harness;
   const options = await context.newPage();
@@ -33,6 +33,7 @@ try {
   const registry = () => options.evaluate(async () => (await chrome.storage.local.get('server_registry')).server_registry);
   await expect.poll(async () => Boolean((await registry())?.servers[0]?.token)).toBe(true);
   const serverId = (await registry()).active_server_id;
+  await selectCaptureSite(options, origin);
   const entries = () => readSnapshots(options);
   const urls = {};
   for (const [name, viewport, mhtml] of [['url-only', false, false], ['screenshot-only', true, false], ['mhtml-only', false, true], ['both', true, true], ['partial', true, false]]) {
@@ -162,7 +163,7 @@ try {
 
   // A fresh browser saving the same URL has no ownership receipt for the older
   // capture. It must not replace those files or claim its own captures uploaded.
-  const other = await launchExtension(['tabs', 'scripting', 'pageCapture'], ['<all_urls>']);
+  const other = await launchExtension(['cookies', 'tabs', 'scripting', 'pageCapture'], ['<all_urls>']);
   try {
     const settings = await other.context.newPage();
     await settings.goto(`chrome-extension://${other.id}/options.html`);

@@ -20,7 +20,7 @@ env:
 
 jobs:
   build:
-    name: Typecheck and package (${{ matrix.browser }}${{ matrix.shard && format(', {0}/2', matrix.shard) || '' }})
+    name: Typecheck and package (${{ matrix.browser }}${{ matrix.shard && format(', {0}/5', matrix.shard) || '' }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -34,6 +34,12 @@ jobs:
             shard: 1
           - browser: chrome
             shard: 2
+          - browser: chrome
+            shard: 3
+          - browser: chrome
+            shard: 4
+          - browser: chrome
+            shard: 5
           - browser: edge
           - browser: firefox
           - browser: safari
@@ -76,4 +82,7 @@ jobs:
         if: matrix.browser == 'chrome'
       - name: Test real extension and ArchiveBox API flows
         if: matrix.browser == 'chrome'
-        run: pnpm exec playwright test --reporter=line --shard=${{ matrix.shard }}/2
+        # Split individual cases so the large popup suite can run alongside
+        # the real retention alarm. Each worker owns a disposable API server
+        # and each test launches a separate browser profile.
+        run: pnpm exec playwright test --reporter=line --fully-parallel --workers=2 --shard=${{ matrix.shard }}/5

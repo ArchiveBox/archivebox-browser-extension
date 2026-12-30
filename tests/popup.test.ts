@@ -1,5 +1,5 @@
 import { test } from './helpers/archivebox';
-import { readSnapshots, replayHeaders, seedExtensionStorage, seedSnapshots, waitForSavedSettings } from './helpers/extension';
+import { readSnapshots, replayHeaders, selectCaptureSite, seedExtensionStorage, seedSnapshots, waitForSavedSettings } from './helpers/extension';
 import type { Snapshot } from '../src/lib/types';
 import { expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { chromium } from '@playwright/test';
@@ -312,6 +312,7 @@ async function prepareTestExtensionPath(extensionPath: string): Promise<string> 
   if (optionalPermissions.delete('tabs')) {
     permissions.add('tabs');
   }
+  if (optionalPermissions.delete('cookies')) permissions.add('cookies');
   if (optionalPermissions.delete('scripting')) {
     permissions.add('scripting');
   }
@@ -1103,6 +1104,7 @@ test('persona URL submission uses real API acceptance without fetching API docum
     page.once('dialog', dialog => dialog.accept(name));
     await page.getByRole('button', { name: 'New Profile', exact: true }).click();
     await expect(page.getByText(`Created profile "${name}"`, { exact: true })).toBeVisible();
+    await selectCaptureSite(page, source.url, name);
     await page.getByRole('button', { name: 'Sync now', exact: true }).click();
     await expect(page.locator('.persona-sync-time time')).toBeVisible();
     await expect(page.locator('.persona-current')).toHaveText('Used for archiving');
@@ -1281,6 +1283,8 @@ test('saved URL sync uploads real local OPFS artifacts', async ({ archivebox }) 
   try {
     const id = await configureServer(harness, archivebox.server, 'invalid-local-capture-token');
     const page = harness.storagePage;
+    await selectCaptureSite(page, source.url);
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
     const fullPage = page.getByLabel('Save full-page screenshots locally', { exact: true });
     await fullPage.click(); await expect(fullPage).toBeChecked();
     await page.getByLabel('Upload full-page screenshots to server', { exact: true }).check();
@@ -1748,6 +1752,14 @@ test('Crawl entire domain opens the server Add form without changing the saved p
     const popup = await harness.context.newPage();
     await popup.goto(`chrome-extension://${harness.extensionId}/popup.html`);
     await expect(popup.getByPlaceholder('+ tag', { exact: true })).toBeVisible();
+    // The page starts anonymously. Pick Default explicitly so the Add form
+    // must preserve the chosen persona when handing off the domain.
+    const persona = popup.getByRole('button', { name: 'Persona', exact: true });
+    await expect(persona).toContainText('Anonymous');
+    await persona.click();
+    await popup.getByRole('checkbox', { name: 'Sync site cookies' }).check();
+    await popup.locator('[data-persona="Default"]').click();
+    await expect(persona).toContainText('Default');
     await popup.getByRole('button', { name: 'Crawl', exact: true }).click();
     const domain = popup.getByRole('menuitem', { name: 'Crawl entire domain' });
     await expect(domain).toBeEnabled();

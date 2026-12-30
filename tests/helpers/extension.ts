@@ -135,3 +135,19 @@ export async function seedSnapshots(page: Page, snapshots: Snapshot[]): Promise<
     await (globalThis as typeof globalThis & { archiveboxModels: Models }).archiveboxModels.putSnapshots(list);
   }, snapshots);
 }
+
+// A server preference alone cannot authorize local file uploads. Import a
+// real, non-sensitive browser preference through the same site picker as a
+// user, leaving anonymous captures and their upload restrictions intact.
+export async function selectCaptureSite(options: Page, url: string, persona = 'Private') {
+  const site = new URL(url);
+  await options.context().addCookies([{ name: 'lang', value: 'en', url: site.origin }]);
+  await options.getByRole('button', { name: 'Settings', exact: true }).click();
+  await options.getByLabel('Default logged-in persona', { exact: true }).selectOption(persona);
+  await waitForSavedSettings(options);
+  await options.getByRole('button', { name: 'Personas', exact: true }).click();
+  await options.getByRole('tab', { name: persona, exact: true }).click();
+  await options.getByRole('button', { name: /^(Load Browser Cookies|Refresh cookies)$/ }).click();
+  await options.getByRole('checkbox', { name: 'Select ' + site.hostname, exact: true }).check();
+  await options.getByRole('button', { name: 'Add to ' + persona, exact: true }).click();
+}

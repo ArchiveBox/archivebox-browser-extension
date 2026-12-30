@@ -3,7 +3,7 @@
 import { expect } from '@playwright/test';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { launchExtension, readSnapshots, replayHeaders, waitForSavedSettings } from '../tests/helpers/extension.ts';
+import { launchExtension, readSnapshots, replayHeaders, selectCaptureSite, waitForSavedSettings } from '../tests/helpers/extension.ts';
 
 const server = process.env.ARCHIVEBOX_TEST_SERVER;
 const keyFile = process.env.ARCHIVEBOX_TEST_KEY_FILE;
@@ -17,7 +17,7 @@ const api = async route => {
   expect(response.status).toBe(200);
   return response.json();
 };
-const harness = await launchExtension(['tabs', 'scripting', 'pageCapture'], ['<all_urls>']);
+const harness = await launchExtension(['cookies', 'tabs', 'scripting', 'pageCapture'], ['<all_urls>']);
 try {
   const { context, id } = harness;
   const options = await context.newPage(); await options.goto(`chrome-extension://${id}/options.html`);
@@ -33,6 +33,9 @@ try {
   const registry = () => options.evaluate(async () => (await chrome.storage.local.get('server_registry')).server_registry);
   await expect.poll(async () => (await registry()).servers.some(server => server.token === key)).toBe(true);
   const serverId = (await registry()).active_server_id;
+  const origin = 'https://archivebox.io/tests/';
+  await selectCaptureSite(options, origin);
+  await configure();
   const fullPage = options.getByLabel('Save full-page screenshots locally', { exact: true });
   await fullPage.click(); await expect(fullPage).toBeChecked();
   const entries = () => readSnapshots(options);
@@ -56,7 +59,7 @@ try {
     }
     await waitForSavedSettings(options);
     const target = await context.newPage(); await target.setViewportSize({ width: 900, height: 120 });
-    const url = `https://example.com/?archivebox-extension-ttl=${name}-${Date.now()}`;
+    const url = `${origin}?archivebox-extension-ttl=${name}-${Date.now()}`;
     await target.goto(url);
     const popup = await context.newPage(); await target.bringToFront(); await popup.goto(`chrome-extension://${id}/popup.html`);
     await expect.poll(async () => (await entries()).find(item => item.url === url)?.remote_copies?.[serverId]?.status, { timeout: 60000 }).toBe('complete');
@@ -163,7 +166,7 @@ try {
   await options.getByLabel('Upload MHTML snapshots to server', { exact: true }).check();
   await waitForSavedSettings(options);
   const target = await context.newPage();
-  const periodicUrl = `https://example.com/?archivebox-extension-ttl=periodic-${Date.now()}`;
+  const periodicUrl = `${origin}?archivebox-extension-ttl=periodic-${Date.now()}`;
   await target.goto(periodicUrl);
   const popup = await context.newPage(); await target.bringToFront(); await popup.goto(`chrome-extension://${id}/popup.html`);
   await expect.poll(async () => (await entries()).find(item => item.url === periodicUrl)?.remote_copies?.[serverId]?.artifacts?.mhtml?.status, { timeout: 60000 }).toBe('uploaded');
@@ -195,7 +198,7 @@ try {
   await waitForSavedSettings(options);
   const metadata = options.getByLabel('Save snapshot metadata locally', { exact: true });
   await expect(metadata).toBeChecked();
-  const metadataUrl = `https://example.com/?archivebox-extension-metadata=${Date.now()}`;
+  const metadataUrl = `${origin}?archivebox-extension-metadata=${Date.now()}`;
   const metadataPage = await context.newPage(); await metadataPage.goto(metadataUrl);
   const metadataPopup = await context.newPage(); await metadataPage.bringToFront();
   await metadataPopup.goto(`chrome-extension://${id}/popup.html`);

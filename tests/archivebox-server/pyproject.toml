@@ -3,8 +3,8 @@ name = "archivebox-extension-test-server"
 version = "0.0.0"
 requires-python = "==3.13.*"
 dependencies = [
-  "archivebox @ git+https://github.com/ArchiveBox/ArchiveBox.git@a6bd5dfff1af5ec623c98561dd17d5476c8677e7",
+  "archivebox @ git+https://github.com/ArchiveBox/ArchiveBox.git@d7d8339df13336c556b42d16d54b3e63b2e4daa9",
 ]
 
-# Pin the host source containing phased browser-state field merging; its
+# Editing a persona in place requires a host that advertises supports_crawl_edits. Its
 # published package dependencies follow ArchiveBox's own release pins.
