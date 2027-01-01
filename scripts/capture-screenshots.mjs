@@ -80,10 +80,13 @@ async function capture(page, id, title, source, url = page.url().replace(/^chrom
   const viewportOnly = id.startsWith('tailscale-') || ['saved-urls', 'edit-tags', 'export-menu'].includes(id);
   const popupScreen = id.startsWith('popup') ? await page.context().newCDPSession(page) : null;
   for (const size of sizes) {
-    await page.setViewportSize({ width: size.width, height: size.height });
+    // Match the native desktop action popup even though the gallery opens
+    // popup.html in a tab that can otherwise expand to the window width.
+    const width = popupScreen && size.name === 'desktop' ? 560 : size.width;
+    await page.setViewportSize({ width, height: size.height });
     if (popupScreen) {
       await popupScreen.send('Emulation.setTouchEmulationEnabled', { enabled: size.name !== 'desktop', maxTouchPoints: 5 });
-      await popupScreen.send('Emulation.setDeviceMetricsOverride', { width: size.width, height: size.height, screenWidth: size.width, screenHeight: size.height, deviceScaleFactor: 1, mobile: size.name === 'mobile' });
+      await popupScreen.send('Emulation.setDeviceMetricsOverride', { width, height: size.height, screenWidth: size.width, screenHeight: size.height, deviceScaleFactor: 1, mobile: size.name === 'mobile' });
       expect(await page.locator('.archivebox-overlay').evaluate(element => element.getBoundingClientRect().width)).toBe(Math.min(size.width, 560));
     }
     await page.evaluate(() => document.fonts.ready);

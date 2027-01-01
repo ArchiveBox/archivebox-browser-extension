@@ -21,6 +21,18 @@ html.archivebox-extension-app body {
   width: 100%;
 }
 
+/* Once the browser has measured the popover, fit its actual viewport.
+   Chrome can limit it to less than 560px in a narrow window. Center the
+   controls at Chrome's maximum popup width when opened in a wider tab. */
+@media (pointer: fine) and (min-width: 300px) {
+  html.archivebox-extension-app,
+  html.archivebox-extension-app body {
+    width: auto;
+    max-width: 800px;
+    margin-inline: auto;
+  }
+}
+
 /* iPhone presents the popup in an already-sized full-width sheet. iPad uses a
    desktop-style popover sized from this width, so vw would collapse it to the
    tiny initial viewport; device-width (the screen) tells the two apart. */
@@ -417,6 +429,7 @@ button.archivebox-overlay__tag-chip {
 
 .archivebox-overlay__capture-button {
   display: inline-flex;
+  flex: 1 1 auto;
   align-items: center;
   justify-content: center;
   cursor: pointer;
@@ -804,7 +817,7 @@ button.archivebox-overlay__tag-chip {
   color: #9d2029;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 559px) {
   .archivebox-overlay__header {
     /* On narrow sheets reserve the capture/depth labels first, then give the
        persona the remaining space; squeezing capture buttons hid their text. */
@@ -849,7 +862,6 @@ button.archivebox-overlay__tag-chip {
   }
 
   .archivebox-overlay__capture-button {
-    flex: 1 1 auto;
     max-width: 100%;
     min-height: 30px;
     white-space: nowrap;
@@ -922,7 +934,7 @@ button.archivebox-overlay__tag-chip {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-@media (min-width: 481px) {
+@media (min-width: 560px) {
   .archivebox-overlay__header:not(:has(.archivebox-overlay__capture-button:nth-child(3))) {
     grid-template-columns: minmax(0, 1fr) max-content minmax(70px, 168px) 30px;
   }

@@ -226,8 +226,8 @@ jobs:
         run: pnpm exec playwright test tests/safari-import.test.ts tests/options-responsive.test.ts tests/retention.test.ts tests/server_registry.test.ts
       - name: Verify crawl depth, snapshot metadata uploads, and persona sync
         run: pnpm exec playwright test tests/metadata-upload.test.ts tests/persona-defaults.test.ts
-      - name: Verify local capture and reject unconfirmed submissions
-        run: pnpm exec playwright test tests/popup.test.ts --grep 'action popup saves MHTML|HTTP 200 from a normal website'
+      - name: Verify popup sizing, local capture, and submission status
+        run: pnpm exec playwright test tests/popup.test.ts --grep 'popup fits mobile viewports|action popup saves MHTML|HTTP 200 from a normal website'
       - name: Check packaged translations against the release listings
         run: |
           # Listing edits can follow a tested tag. Use the workflow revision for

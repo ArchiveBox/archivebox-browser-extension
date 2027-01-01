@@ -1815,6 +1815,18 @@ test('popup fits mobile viewports without horizontal overflow', async () => {
     await popupPage.getByPlaceholder('+ tag', { exact: true }).fill(longTag);
     await popupPage.getByPlaceholder('+ tag', { exact: true }).press('Enter');
     await expect(popupPage.locator('.archivebox-tag-chip--current')).toContainText(longTag);
+    // A tab already has a viewport. A fixed popover width clips the actions
+    // in split view and leaves an empty column beside them in a wider tab.
+    for (const width of [756, 560, 500, 390, 320]) {
+      await popupPage.setViewportSize({ width, height: 600 });
+      const overlay = popupPage.locator('.archivebox-overlay');
+      expect(await overlay.evaluate(el => el.getBoundingClientRect().width)).toBe(width);
+      expect(await popupPage.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+      await popupPage.locator('.archivebox-overlay__crawl-button').click();
+      await expect(popupPage.locator('.archivebox-overlay__crawl-menu')).toBeInViewport({ ratio: 1 });
+      await popupPage.locator('.archivebox-overlay__crawl-button').click();
+      if (width === 756 || width === 390) await overlay.screenshot({ path: test.info().outputPath(`popup-${width}.png`) });
+    }
     const touch = await harness.context.newCDPSession(popupPage);
     await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     expect(await popupPage.evaluate(() => matchMedia('(pointer: coarse)').matches)).toBe(true);

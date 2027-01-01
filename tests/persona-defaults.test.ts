@@ -59,7 +59,7 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
     const exclusions = defaultExclusions.map(key => `preset:${key}`).join('\n');
     const crawl = () => archivebox.api('/api/v1/crawls/crawl/' + previous.crawl_id);
     expect((await crawl()).config.URL_DENYLIST).toBe(exclusions);
-    await popup.screenshot({ path: testInfo.outputPath('persona-popup.png') });
+    await popup.locator('.archivebox-overlay').screenshot({ path: testInfo.outputPath('persona-popup.png') });
     if (!inspect) return;
     await popup.getByRole('button', { name: 'Persona', exact: true }).click();
     const mode = popup.getByRole('checkbox', { name: 'Sync site cookies' });
