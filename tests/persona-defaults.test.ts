@@ -1,8 +1,9 @@
 import { expect } from '@playwright/test';
 import { test } from './helpers/archivebox';
-import { launchExtension, readSnapshots, waitForSavedSettings } from './helpers/extension';
+import { launchExtension, readSnapshots, selectCaptureSite, waitForSavedSettings } from './helpers/extension';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { defaultExclusions } from '../src/lib/urlPresets';
 
 const anonymousPersona = 'Anonymous';
 
@@ -54,11 +55,14 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
       }).toBe(expected);
     };
     await save('/no-state', anonymousPersona);
+    const previous = Object.values((await readSnapshots(options)).find(item => item.url === origin + '/no-state')!.remote_copies!)[0]!;
+    const exclusions = defaultExclusions.map(key => `preset:${key}`).join('\n');
+    const crawl = () => archivebox.api('/api/v1/crawls/crawl/' + previous.crawl_id);
+    expect((await crawl()).config.URL_DENYLIST).toBe(exclusions);
     await popup.screenshot({ path: testInfo.outputPath('persona-popup.png') });
     if (!inspect) return;
     await popup.getByRole('button', { name: 'Persona', exact: true }).click();
     const mode = popup.getByRole('checkbox', { name: 'Sync site cookies' });
-    const previous = Object.values((await readSnapshots(options)).find(item => item.url === origin + '/no-state')!.remote_copies!)[0]!;
     await expect(mode).not.toBeChecked();
     await mode.check();
     await expect(popup.locator('[data-persona][aria-pressed=true]')).toHaveCount(0);
@@ -124,6 +128,7 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
     expect(synced.filter((item: { name: string }) => item.name === anonymousPersona)).toEqual([
       expect.objectContaining({ config: expect.objectContaining({
         USER_AGENT: 'ArchiveBox anonymous account', BROWSER_EXTENSION_PERSONA_ID: uploads[0].extension_persona_id,
+        URL_DENYLIST: exclusions,
       }) }),
     ]);
     expect(uploads[0].settings.user_agent).toBe('ArchiveBox anonymous account');
@@ -147,6 +152,29 @@ for (const inspect of [true, false]) test(`persona defaults drive the popup and 
     const copy = Object.values(snapshot.remote_copies || {})[0]!;
     expect(copy.artifacts?.mhtml).toBeUndefined();
     expect((await archivebox.api(`/api/v1/core/snapshot/${copy.snapshot_id}`)).persona).toBe(anonymousPersona);
+
+    // A saved page can outlive a failed cookie upload. Choosing its logged-in
+    // persona should catch up before restarting, without waiting for the alarm.
+    await save('/renew', anonymousPersona);
+    await options.getByRole('button', { name: 'Personas', exact: true }).click();
+    await options.getByRole('tab', { name: 'Private', exact: true }).click();
+    await options.getByRole('checkbox', { name: 'Auto-sync', exact: true }).check();
+    const time = options.locator('.persona-sync-time time');
+    await expect(time).toBeVisible();
+    const first = await time.getAttribute('datetime');
+    await harness.context.setOffline(true);
+    await selectCaptureSite(options, origin);
+    await expect(options.locator('.persona .status.error')).toBeVisible();
+    await harness.context.setOffline(false);
+    await popup.getByRole('button', { name: 'Persona', exact: true }).click();
+    await mode.check();
+    await popup.locator('[data-persona="Private"]').click();
+    await expect(popup.getByRole('button', { name: 'Persona', exact: true })).toContainText('Private');
+    await expect(time).not.toHaveAttribute('datetime', first!);
+    if (archivebox.collection) {
+      const auth = JSON.parse(await readFile(`${archivebox.collection}/personas/Private/auth.json`, 'utf8'));
+      expect(auth.cookies).toEqual([expect.objectContaining({ name: 'lang', value: 'en', domain: '127.0.0.1' })]);
+    }
   } finally {
     await harness.close();
     await new Promise<void>((resolve, reject) => source.close(error => error ? reject(error) : resolve()));

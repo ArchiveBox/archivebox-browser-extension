@@ -1,17 +1,18 @@
 import { expect } from '@playwright/test';
+import { DatabaseSync } from 'node:sqlite';
 import { createServer } from 'node:http';
 import type { ServerRegistry, ServerPolicy } from '../src/lib/types';
 import { test } from './helpers/archivebox';
 import { launchExtension, readSnapshots, waitForSavedSettings } from './helpers/extension';
 
-test('snapshot metadata upload is a real switch that artifact uploads turn on', async ({ archivebox }, testInfo) => {
+test('snapshot metadata upload follows artifact settings and keeps the root at depth zero for every crawl depth', async ({ archivebox }, testInfo) => {
   const source = createServer((_request, response) => {
     response.writeHead(200, { 'Content-Type': 'text/html' }); response.end('<title>Local only</title><p>local only</p>');
   });
   await new Promise<void>(resolve => source.listen(0, '127.0.0.1', resolve));
   const address = source.address();
   if (!address || typeof address === 'string') throw new Error('Missing fixture port');
-  const url = `http://127.0.0.1:${address.port}/local-only`;
+  const origin = `http://127.0.0.1:${address.port}`;
   const harness = await launchExtension(['tabs'], ['<all_urls>']);
   try {
     const options = await harness.context.newPage();
@@ -46,20 +47,37 @@ test('snapshot metadata upload is a real switch that artifact uploads turn on', 
     await expect(metadata).not.toBeChecked();
     for (const artifact of artifacts) await expect(artifact).not.toBeChecked();
 
-    // With metadata upload off, opening the popup saves locally and sends nothing.
+    // With metadata upload off, each popup must save locally until Sync is clicked.
     const target = await harness.context.newPage();
-    await target.goto(url);
-    const popup = await harness.context.newPage();
-    await target.bringToFront();
-    await popup.goto(`chrome-extension://${harness.id}/popup.html`);
-    await expect(popup.getByText('Saved locally. Server upload is turned off.', { exact: true })).toBeVisible();
-    await expect.poll(async () => (await readSnapshots(options)).some(item => item.url === url)).toBe(true);
-    expect((await readSnapshots(options)).find(item => item.url === url)?.remote_copies || {}).toEqual({});
-    expect((await archivebox.api(`/api/v1/core/snapshots?url=${encodeURIComponent(url)}`)).items).toEqual([]);
+    // The snapshots API omits depth. Inspect the actual root while no runner
+    // can create it before the metadata upload and mask the bug (#68).
+    if (!archivebox.collection) throw new Error('Set ARCHIVEBOX_TEST_COLLECTION for the test server');
+    const db = new DatabaseSync(archivebox.collection + '/index.sqlite3', { readOnly: true });
+    try {
+      const roots = db.prepare(`SELECT c.max_depth, s.depth FROM core_snapshot s
+        JOIN crawls_crawl c ON c.id = s.crawl_id WHERE s.url = ?`);
+      for (const depth of [0, 1, 2, 3, 4]) {
+        // A fresh URL exercises initial submission. Editing a saved crawl uses PATCH.
+        const url = `${origin}/local-only/${depth}`;
+        await target.goto(url);
+        const popup = await harness.context.newPage();
+        await target.bringToFront();
+        await popup.goto(`chrome-extension://${harness.id}/popup.html`);
+        await expect(popup.getByText('Saved locally. Server upload is turned off.', { exact: true })).toBeVisible();
+        await expect.poll(async () => (await readSnapshots(options)).some(item => item.url === url)).toBe(true);
+        expect((await readSnapshots(options)).find(item => item.url === url)?.remote_copies || {}).toEqual({});
+        expect((await archivebox.api(`/api/v1/core/snapshots?url=${encodeURIComponent(url)}`)).items).toEqual([]);
 
-    // Sync is an explicit request and still sends the URL.
-    await popup.getByTitle('Sync to ArchiveBox server', { exact: true }).click();
-    await expect.poll(async () => (await archivebox.api(`/api/v1/core/snapshots?url=${encodeURIComponent(url)}`)).items.length, { timeout: 30_000 }).toBe(1);
+        await popup.getByRole('button', { name: 'Crawl', exact: true }).click();
+        await popup.getByRole('menuitem', { name: new RegExp(`^Depth ${depth}:`) }).click();
+        await expect(popup.getByRole('button', { name: depth ? `Crawl Depth: ${depth}` : 'Crawl', exact: true })).toBeEnabled();
+        await expect(popup.getByText('Saved locally. Server upload is turned off.', { exact: true })).toBeVisible();
+        await popup.getByTitle('Sync to ArchiveBox server', { exact: true }).click();
+        await expect.poll(async () => (await archivebox.api(`/api/v1/core/snapshots?url=${encodeURIComponent(url)}`)).items.length, { timeout: 30_000 }).toBe(1);
+        expect(roots.all(url)).toEqual([{ max_depth: depth, depth: 0 }]);
+        await popup.close();
+      }
+    } finally { db.close(); }
   } finally {
     await harness.close();
     await new Promise<void>((resolve, reject) => source.close(error => error ? reject(error) : resolve()));

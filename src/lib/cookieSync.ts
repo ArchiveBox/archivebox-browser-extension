@@ -1,5 +1,7 @@
 import { t } from './i18n';
 import { cookieSiteDomain } from './cookieSites';
+import { urlRulesMatch } from './siteRules';
+import { isAnonymousPersona, type resolvePersona } from './personaSelection';
 import { normalizeCookie } from './cookies';
 import { syncPersonaToArchiveBox } from './personaSync';
 import { getConfig, getPersonas, updatePersona } from './storage';
@@ -132,11 +134,19 @@ async function recordFailure(id: string, state: CookieSyncState, error: unknown)
   await armRetry(id, failed);
 }
 
-async function syncCookiesUnlocked(id: string, refresh: boolean, destination?: ServerConfiguration): Promise<boolean> {
+async function syncCookiesUnlocked(id: string, refresh: boolean, destination?: ServerConfiguration, url?: string): Promise<boolean> {
   const state = await getState(id);
-  if (!state || state.enabled === false || (refresh && !state.domains.length)) return false; // A successful manual sync is the consent boundary.
+  if (!state || state.enabled === false || (refresh && !state.domains.length)) return false;
   const server = destination || (await getConfig()).servers.find((item) => item.id === state.server_id);
   if (!server || server.id !== state.server_id || serverOrigin(server.server) !== state.server_origin) return false;
+  if (url) {
+    // Saving a URL, even after confirming a skipped page, grants no new
+    // cookie access. Recheck the subscription under the lock with Auto-sync.
+    const host = new URL(url).hostname;
+    if (!state.domains.some(domain => host === domain || host.endsWith('.' + domain))) return false;
+    const config = await getConfig();
+    if (urlRulesMatch(config.exclude_urls, url, config.exclude_url_presets)) return false;
+  }
   let persona: Persona | undefined;
   let tracked = state.domains;
   try {
@@ -180,8 +190,13 @@ async function syncCookiesUnlocked(id: string, refresh: boolean, destination?: S
   }
 }
 
-export async function syncPersonaCookies(server: ServerConfiguration, id: string): Promise<boolean> {
-  return navigator.locks.request('archivebox-cookie-sync', () => syncCookiesUnlocked(`${server.id}:${id}`, true, server));
+export async function syncPersonaCookies(server: Awaited<ReturnType<typeof resolvePersona>>, url: string): Promise<void> {
+  const id = server.policy.local_persona_id;
+  if (!server.token || !id || isAnonymousPersona(server.persona, server.anonymous)) return;
+  // The worker retries failed uploads. Keep the save available using the
+  // server's last login even if cookie access or the refresh fails.
+  await navigator.locks.request('archivebox-cookie-sync', () => syncCookiesUnlocked(`${server.id}:${id}`, true, server, url))
+    .catch(error => console.warn('ArchiveBox: cookie refresh failed', error));
 }
 
 async function armStorageSync(id: string, state: CookieSyncState): Promise<void> {

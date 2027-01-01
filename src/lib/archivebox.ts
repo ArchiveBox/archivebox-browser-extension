@@ -1,6 +1,7 @@
 import { localServer, serverFetch } from './localServer';
 import { getConfig, getPersonas } from './storage';
 import { resolvePersona } from './personaSelection';
+import { syncPersonaCookies } from './cookieSync';
 import { getSnapshot, updateSnapshot, updateSnapshots } from './models';
 import { t } from './i18n';
 import { archiveBoxServerUrlMatches, isArchiveablePageUrl } from './archiveboxUrlExclusions';
@@ -239,8 +240,6 @@ export async function addToArchiveBox(
       throw new Error(t("This ArchiveBox server does not support persona cookie sync. Select a profile without cookies to submit URLs using the server's own settings, or upgrade the server to use this persona."));
     }
 
-    // A URL submission uses the server's existing persona. A stale local
-    // profile must never trigger a background refresh just because we save.
     if (supportsApi && token) {
       const response = await fetchWithTimeout(`${archiveboxServerUrl}/api/v1/cli/add`, {
         headers: apiHeaders(token),
@@ -359,7 +358,9 @@ export async function syncArchiveBoxSnapshotMetadata(server: ServerConfiguration
       crawl_id: copy.crawl_id,
       title: snapshot.title || '',
       tags: snapshot.tags || [],
-      depth: snapshot.depth ?? 0,
+      // The popup depth is the crawl limit sent to cli/add. Starting the root
+      // at that depth would exhaust the budget before any links are followed (#68).
+      depth: 0,
     }),
   });
 
@@ -739,6 +740,10 @@ export async function editSubmittedCapture(server: ServerDestination | undefined
     if (server?.policy.upload_metadata_to_server && (copy || !('tag' in edit))) {
       if (!copy) throw new Error(t("Saved snapshot not found."));
       await ensureServerHostPermission(server.server);
+      if (persona) {
+        const selected = await resolvePersona(server, { ...snapshot, persona_overrides: { [serverId]: persona } });
+        await syncPersonaCookies(selected, snapshot.url);
+      }
       const result = await updateSubmittedCrawl(server, snapshot.url, copy,
         'tag' in edit ? { tags } : { max_depth: depth, persona });
       replaced = result !== 'updated';
@@ -923,7 +928,8 @@ export async function submitSnapshot(
   tabId?: number,
 ): Promise<ArchiveSubmissionReceipt> {
   return await navigator.locks.request<Promise<ArchiveSubmissionReceipt>>(`archivebox-delivery:${snapshot.id}`, { mode: 'shared' }, async () => {
-    server = await resolvePersona(server, snapshot, tabId);
+    const selected = await resolvePersona(server, snapshot, tabId);
+    server = selected;
     let captureAttempted = false;
     const captureAndDeliver = (remoteId?: string) => navigator.locks.request(`archivebox-capture-delivery:${snapshot.id}`, async () => {
       // Acceptance stays concurrent, but a later capture must not replace these local bytes mid-upload.
@@ -939,6 +945,7 @@ export async function submitSnapshot(
     });
     let result: ArchiveSubmissionReceipt;
     try {
+      await syncPersonaCookies(selected, snapshot.url);
       result = await addToArchiveBox(server, [snapshot.url], snapshot.tags, snapshot.depth ?? 0,
         false, false, [snapshot.id], only_new);
     } catch (error) {

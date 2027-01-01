@@ -1308,6 +1308,7 @@ test('saved URL sync uploads real local OPFS artifacts', async ({ archivebox }) 
       expect(copy.artifacts?.[kind]?.status).toBe('uploaded');
       const result = remote.archiveresults.find((result: { id: string }) => result.id === copy.artifacts![kind]!.archive_result_id);
       expect(result.status).toBe('succeeded'); expect(result.output_size).toBeGreaterThan(0);
+      expect(result.output_json.snapshot_depth).toBe(0);
       const capture = entry[kind]!;
       const paths = 'parts' in capture && capture.parts?.length ? capture.parts.map(part => part.path) : [capture.path];
       for (const filePath of paths) {

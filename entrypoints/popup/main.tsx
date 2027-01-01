@@ -426,6 +426,9 @@ function ArchiveBoxOverlay() {
         if (!copy) { setConfirmedRemoteId(null); setRemoteStatus('sync_failed'); }
         throw new Error(result.errorMessage || t("Sync failed"));
       }
+      // Before manual Sync, a depth or persona edit only changes the local
+      // snapshot. Keep the local status until we have a server receipt.
+      if (restart && !copy) return;
       if (result.replaced) setConfirmedRemoteId(null);
       setOk(true);
       setStatus(restart ? submissionMessage(nextDepth) : copy ? t("Updated tags on ArchiveBox Server") : t("Saved"));

@@ -90,7 +90,8 @@ function buildSnapshotArtifactGroups(snapshot: Snapshot, opfsFiles: OpfsFile[]):
         snapshot_title: snapshot.title,
         snapshot_url: snapshot.url,
         snapshot_tags: snapshot.tags,
-        snapshot_depth: snapshot.depth ?? 0,
+        // Browser captures belong to the submitted root, regardless of the crawl limit.
+        snapshot_depth: 0,
         opfs_directory: directory,
         opfs_file_count: files.length,
         ...(capture ? { capture: { path: capture.path, captured_at: capture.capturedAt } } : {}),

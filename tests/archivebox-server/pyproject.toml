@@ -2,9 +2,14 @@
 name = "archivebox-extension-test-server"
 version = "0.0.0"
 requires-python = "==3.13.*"
+# The popup tests need a server with crawl edits and inherited persona exclusions.
 dependencies = [
-  "archivebox @ git+https://github.com/ArchiveBox/ArchiveBox.git@d7d8339df13336c556b42d16d54b3e63b2e4daa9",
+  "archivebox @ git+https://github.com/ArchiveBox/ArchiveBox.git@2ab7f79a9cd3b269b55b294e412abf054fa46e84",
 ]
 
-# Editing a persona in place requires a host that advertises supports_crawl_edits. Its
-# published package dependencies follow ArchiveBox's own release pins.
+[tool.uv]
+# django-abx-config follows the editor's main branch. Both must install
+# the same hash-checked archive selected for this ArchiveBox build.
+override-dependencies = [
+    "django-key-value-editor @ https://github.com/ArchiveBox/django-key-value-editor/archive/cf04dcb8b3aee377f789918a1e0056415329abc1.tar.gz",
+]

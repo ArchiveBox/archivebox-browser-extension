@@ -201,6 +201,10 @@ jobs:
           git merge-base --is-ancestor "$TESTED_SHA" origin/main
           git diff --quiet "$TESTED_SHA" origin/main -- entrypoints src public locales wxt.config.ts package.json pnpm-lock.yaml
           test "$(git ls-remote origin "refs/tags/v$VERSION")" = "$TESTED_SHA$(printf '\t')refs/tags/v$VERSION"
+      # Match the CI runtime for node:sqlite in the popup tests.
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
       - uses: pnpm/action-setup@v4
         with:
           version: 10.33.2
@@ -220,6 +224,8 @@ jobs:
       - uses: ./.github/actions/setup-browser
       - name: Test import, options, retention, and registry flows
         run: pnpm exec playwright test tests/safari-import.test.ts tests/options-responsive.test.ts tests/retention.test.ts tests/server_registry.test.ts
+      - name: Verify crawl depth, snapshot metadata uploads, and persona sync
+        run: pnpm exec playwright test tests/metadata-upload.test.ts tests/persona-defaults.test.ts
       - name: Verify local capture and reject unconfirmed submissions
         run: pnpm exec playwright test tests/popup.test.ts --grep 'action popup saves MHTML|HTTP 200 from a normal website'
       - name: Check packaged translations against the release listings
