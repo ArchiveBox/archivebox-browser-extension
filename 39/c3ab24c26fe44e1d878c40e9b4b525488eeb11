@@ -1,0 +1,43 @@
+tests/persona-defaults.test.ts
+  s_c5456db360a331::t_56e7fe72dd36ae 6,58-61,131
+  s_c5456db360a331::t_0b4c4ded26006d 3,155-177
+src/lib/archivebox.ts
+  s_c5456db360a331::t_b5fca63df5fa7b 4,745,948
+  s_c5456db360a331::t_584104ba493ca4 361-363,931-932
+  s_c5456db360a331::t_852448a069a6b1 743-744,746
+src/lib/cookieSync.ts
+  s_c5456db360a331::t_b5fca63df5fa7b 4,193-199
+  s_c5456db360a331::t_95679dd05cc71f 3,137,139,142-149
+.github/workflows/release.yml
+  s_c5456db360a331::t_0a0f8098764387 204-207,227-228
+tests/archivebox-server/pyproject.toml
+  s_c5456db360a331::t_0a0f8098764387 5,7,10-15
+.github/workflows/ci.yml
+  s_c5456db360a331::t_0a0f8098764387 63-66
+entrypoints/popup/main.tsx
+  s_c5456db360a331::t_7fbda97a98de72 429-431
+src/lib/archiveboxArtifacts.ts
+  s_c5456db360a331::t_3ace012865f305 93-94
+tests/archivebox-server/uv.lock
+  s_c5456db360a331::t_87374ab80bfa0e 9-11,14,28,30,35,41,47,49,51,63,70,72,77,87,89,116-117,130,134-138,140-141,143-148,151-154,156-157,159,161-164,200,586-660,674-698,711-815,841-892,921-958,976-987,1016-1082,1207-1215,2267-2287
+tests/metadata-upload.test.ts
+  s_c5456db360a331::t_89d2189e77f1b1 2,8,15,50,52-69,71-80
+tests/popup.test.ts
+  s_c5456db360a331::t_c767b14709f8e1 1311
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "39c3ab24c26fe44e1d878c40e9b4b525488eeb11",
+  "prompts": {},
+  "sessions": {
+    "s_c5456db360a331": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2b9ce-cf26-7f60-b653-1f1600731497",
+        "model": "gpt-6.3-astra"
+      },
+      "human_author": "Nick Sweeting <git@sweeting.me>"
+    }
+  }
+}
